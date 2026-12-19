@@ -207,8 +207,10 @@ public class MainActivity extends Activity {
         FirmwareUpdateManager.scheduleAlarm(this);
         FirmwareUpdateManager.maybeCheck(this, false, null);
         MaintenanceStore.checkDueNotifications(this);
-        // Mises à jour de l'application via GitHub (v9.5) : au
-        // démarrage au plus une fois par jour, échec silencieux.
+        // Mises à jour de l'application via GitHub (v9.8) : à
+        // l'ouverture, proposition immédiate si une mise à jour
+        // connue attend, sinon vérification au plus 1 fois/heure,
+        // échec silencieux.
         AppUpdateManager.maybeCheckOnStartup(this);
     }
 
@@ -549,9 +551,13 @@ public class MainActivity extends Activity {
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { goMultiAce(); }
                 }));
-        nav.addView(navItem(R.drawable.ic_nav_camera, "Caméra", 3,
+        // v9.8 : Trancher (MakerWorld → U1) en accès direct à
+        // la place de l'ancien onglet Caméra. La caméra reste
+        // sur l'Accueil (WebRTC, plein écran et photo au toucher
+        // de la carte) et via le widget.
+        nav.addView(navItem(R.drawable.ic_nav_slicer, "Trancher", 3,
                 new View.OnClickListener() {
-                    @Override public void onClick(View v) { goCamera(); }
+                    @Override public void onClick(View v) { goMakerWorld(); }
                 }));
         nav.addView(navItem(R.drawable.ic_nav_more, "Plus", 4,
                 new View.OnClickListener() {
@@ -1336,7 +1342,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** MakerWorld → U1 (v8.0, menu Plus). */
+    /** MakerWorld → U1 / Trancher (v9.8 : onglet bas direct, aussi dans Plus). */
     private void goMakerWorld() {
         if (serverUrl != null) {
             makerWorldMode = false;
@@ -1397,8 +1403,9 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Écran caméra WebRTC plein écran : onglet Caméra de la barre
-     * du bas (revenu en v7.0), tap sur la carte Accueil ou widget.
+     * Écran caméra WebRTC plein écran (v9.8 : plus d'onglet
+     * Caméra en bas, remplacé par Trancher) : tap sur la carte
+     * caméra de l'Accueil ou widget. Photo sur la carte Accueil.
      * Le retour Android revient à l'onglet précédent.
      */
     private void goCamera() {
@@ -1435,14 +1442,10 @@ public class MainActivity extends Activity {
     private void showTab(int tab) {
         int previous = currentTab;
         currentTab = tab;
-        // Barre du bas v7.0 : Accueil/Fichiers/MultiACE/Caméra/Plus.
-        // Les écrans de Plus allument « Plus ».
-        if (tab == TAB_HOME || tab == TAB_FILES || tab == TAB_MULTIACE
-                || tab == TAB_CAMERA) {
-            activeNavIndex = tab;
-        } else {
-            activeNavIndex = 4;
-        }
+        // Barre du bas v9.8 : Accueil/Fichiers/MultiACE/Trancher/Plus.
+        // Les écrans de Plus allument « Plus », la caméra plein
+        // écran garde l'Accueil allumé (NavigationLogic).
+        activeNavIndex = NavigationLogic.navIndexForTab(tab);
         updateNavState();
         dashboardScroll.setVisibility(tab == TAB_HOME ? View.VISIBLE : View.GONE);
         screenView.setVisibility(tab == TAB_SCREEN ? View.VISIBLE : View.GONE);
@@ -4117,6 +4120,10 @@ public class MainActivity extends Activity {
         // Retour des réglages « sources inconnues » (v9.5) :
         // lancer l'installation de la mise à jour téléchargée.
         AppUpdateManager.maybeInstallPending(this);
+        // Retour au premier plan (v9.8) : reproposer une mise à
+        // jour connue pas encore installée (une fois par
+        // lancement) et revérifier au plus une fois par heure.
+        AppUpdateManager.maybeCheckOnStartup(this);
         // Retour au premier plan : les widgets se recalent tout
         // seuls (anti-rafale, échéance garantie sans repoussage).
         CameraWidgetProvider.requestAutoUpdate(this);

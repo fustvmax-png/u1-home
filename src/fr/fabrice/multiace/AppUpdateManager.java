@@ -24,11 +24,15 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * Mises à jour automatiques de U1 Home (v9.5) via les
+ * Mises à jour automatiques de U1 Home (v9.8) via les
  * releases publiques GitHub fustvmax-png/u1-home, sans
- * jeton. Vérification au démarrage au plus une fois par jour
- * (silencieuse si le réseau échoue ou si tout est à jour) et
- * bouton manuel Plus → Vérifier les mises à jour.
+ * jeton. Vérification à chaque ouverture et retour au
+ * premier plan, au plus une requête par heure (silencieuse
+ * si le réseau échoue ou si tout est à jour), et bouton
+ * manuel Plus → Vérifier les mises à jour. Une mise à jour
+ * connue mais pas encore installée est reproposée au
+ * démarrage suivant, même après « Plus tard » : le dialogue
+ * ne bloque ni l'application ni une impression en cours.
  *
  * Si une version plus récente existe : dialogue avec les notes,
  * téléchargement de l'APK avec progression, puis installation
@@ -41,7 +45,21 @@ final class AppUpdateManager {
 
     private static final String PREF_LAST_CHECK = "app_update_last_check";
     private static final String PREF_PENDING_APK = "app_update_pending_apk";
+    // Mise à jour connue, pas encore installée (v9.8) : gardée
+    // pour être reproposée au démarrage suivant sans attendre
+    // la prochaine requête réseau.
+    private static final String PREF_KNOWN_TAG = "app_update_known_tag";
+    private static final String PREF_KNOWN_NAME = "app_update_known_name";
+    private static final String PREF_KNOWN_NOTES = "app_update_known_notes";
+    private static final String PREF_KNOWN_HTML = "app_update_known_html";
+    private static final String PREF_KNOWN_APK_URL = "app_update_known_apk_url";
+    private static final String PREF_KNOWN_APK_NAME = "app_update_known_apk_name";
+    private static final String PREF_KNOWN_APK_SIZE = "app_update_known_apk_size";
     private static volatile boolean busy;
+    // Tag déjà proposé depuis l'ouverture actuelle : évite de
+    // remontrer le dialogue à chaque retour au premier plan
+    // dans le même lancement, sans le masquer pour de bon.
+    private static volatile String shownTagThisLaunch = "";
 
     private AppUpdateManager() {
     }
@@ -55,11 +73,29 @@ final class AppUpdateManager {
             }
         } catch (Exception ignored) {
         }
-        return "9.7";
+        return "9.8";
     }
 
-    /** Démarrage : au plus une fois par jour, tout échec silencieux. */
+    /**
+     * Ouverture / retour au premier plan (v9.8) : si une mise
+     * à jour connue attend, la proposer tout de suite (une fois
+     * par lancement) ; sinon vérifier sur le réseau au plus
+     * une fois par heure. Tout échec reste silencieux.
+     */
     static void maybeCheckOnStartup(final Activity activity) {
+        String current = currentVersion(activity);
+        AppUpdateLogic.Release known = loadKnown(activity);
+        if (known != null && !AppUpdateLogic.isNewer(known.tag, current)) {
+            // Installée entre-temps (ou release retirée) : oublier.
+            clearKnown(activity);
+            known = null;
+        }
+        if (known != null && AppUpdateLogic.shouldProposeKnown(
+                known.tag, current, shownTagThisLaunch)) {
+            shownTagThisLaunch = known.tag;
+            showUpdateDialog(activity, known, current);
+            return;
+        }
         long last = activity.getSharedPreferences(
                 ServerConfig.PREFS, Context.MODE_PRIVATE)
                 .getLong(PREF_LAST_CHECK, 0);
@@ -67,6 +103,49 @@ final class AppUpdateManager {
             return;
         }
         check(activity, false);
+    }
+
+    private static AppUpdateLogic.Release loadKnown(Activity activity) {
+        android.content.SharedPreferences prefs =
+                activity.getSharedPreferences(ServerConfig.PREFS,
+                        Context.MODE_PRIVATE);
+        String tag = prefs.getString(PREF_KNOWN_TAG, "");
+        if (tag == null || tag.isEmpty()) {
+            return null;
+        }
+        AppUpdateLogic.Release release = new AppUpdateLogic.Release();
+        release.tag = tag;
+        release.name = prefs.getString(PREF_KNOWN_NAME, "");
+        release.notes = prefs.getString(PREF_KNOWN_NOTES, "");
+        release.htmlUrl = prefs.getString(PREF_KNOWN_HTML, "");
+        release.apkUrl = prefs.getString(PREF_KNOWN_APK_URL, "");
+        release.apkName = prefs.getString(PREF_KNOWN_APK_NAME, "");
+        release.apkSize = prefs.getLong(PREF_KNOWN_APK_SIZE, -1);
+        return release;
+    }
+
+    private static void saveKnown(Activity activity,
+            AppUpdateLogic.Release release) {
+        activity.getSharedPreferences(ServerConfig.PREFS,
+                Context.MODE_PRIVATE).edit()
+                .putString(PREF_KNOWN_TAG, release.tag)
+                .putString(PREF_KNOWN_NAME, release.name)
+                .putString(PREF_KNOWN_NOTES, release.notes)
+                .putString(PREF_KNOWN_HTML, release.htmlUrl)
+                .putString(PREF_KNOWN_APK_URL, release.apkUrl)
+                .putString(PREF_KNOWN_APK_NAME, release.apkName)
+                .putLong(PREF_KNOWN_APK_SIZE, release.apkSize)
+                .apply();
+    }
+
+    private static void clearKnown(Activity activity) {
+        activity.getSharedPreferences(ServerConfig.PREFS,
+                Context.MODE_PRIVATE).edit()
+                .remove(PREF_KNOWN_TAG).remove(PREF_KNOWN_NAME)
+                .remove(PREF_KNOWN_NOTES).remove(PREF_KNOWN_HTML)
+                .remove(PREF_KNOWN_APK_URL).remove(PREF_KNOWN_APK_NAME)
+                .remove(PREF_KNOWN_APK_SIZE)
+                .apply();
     }
 
     /** Bouton manuel : toujours vérifier, toujours répondre. */
@@ -133,6 +212,7 @@ final class AppUpdateManager {
         String current = currentVersion(activity);
         // 404 : aucune release publiée pour l'instant → à jour.
         if (code == 404) {
+            clearKnown(activity);
             if (manual) {
                 showMessage(activity, "Mises à jour",
                         "Tu es à jour : version " + current + ".");
@@ -151,13 +231,19 @@ final class AppUpdateManager {
         AppUpdateLogic.Release release = AppUpdateLogic.parseRelease(body);
         if (release == null
                 || !AppUpdateLogic.isNewer(release.tag, current)) {
+            clearKnown(activity);
             if (manual) {
                 showMessage(activity, "Mises à jour",
                         "Tu es à jour : version " + current + ".");
             }
             return;
         }
-        showUpdateDialog(activity, release, current);
+        saveKnown(activity, release);
+        if (manual || AppUpdateLogic.shouldProposeKnown(
+                release.tag, current, shownTagThisLaunch)) {
+            shownTagThisLaunch = release.tag;
+            showUpdateDialog(activity, release, current);
+        }
     }
 
     private static void showUpdateDialog(final Activity activity,
@@ -173,7 +259,8 @@ final class AppUpdateManager {
         AlertDialog.Builder builder = new AlertDialog.Builder(activity)
                 .setTitle("Nouvelle version de U1 Home")
                 .setMessage(message.toString())
-                .setNegativeButton("Plus tard", null);
+                .setNegativeButton("Plus tard", null)
+                .setCancelable(true);
         if (!release.apkUrl.isEmpty()) {
             builder.setPositiveButton("Télécharger et installer",
                     new DialogInterface.OnClickListener() {

@@ -1,6 +1,6 @@
 package fr.fabrice.multiace;
 
-/** Tests hors ligne des mises à jour GitHub de l'app (v9.5). */
+/** Tests hors ligne des mises à jour GitHub de l'app (v9.8). */
 public final class AppUpdateLogicTest {
 
     private static int checks = 0;
@@ -99,12 +99,27 @@ public final class AppUpdateLogicTest {
         long now = 1700000000000L;
         check("jamais vérifié : vérifier",
                 AppUpdateLogic.shouldCheck(0, now));
-        check("il y a 1 h : attendre",
-                !AppUpdateLogic.shouldCheck(now - 3600000L, now));
-        check("il y a 24 h : vérifier", AppUpdateLogic.shouldCheck(
+        check("il y a 30 min : attendre (anti-spam 1 h)",
+                !AppUpdateLogic.shouldCheck(now - 1800000L, now));
+        check("il y a 1 h : vérifier", AppUpdateLogic.shouldCheck(
                 now - AppUpdateLogic.CHECK_INTERVAL_MS, now));
-        check("il y a 23 h : attendre", !AppUpdateLogic.shouldCheck(
-                now - 23L * 3600000L, now));
+        check("intervalle = 1 heure",
+                AppUpdateLogic.CHECK_INTERVAL_MS == 3600000L);
+        // Mise à jour connue non installée : reproposée au
+        // démarrage suivant même après « Plus tard », mais pas
+        // en boucle dans le même lancement.
+        check("connue plus récente, nouveau lancement : proposer",
+                AppUpdateLogic.shouldProposeKnown("v9.9", "9.8", ""));
+        check("déjà proposée ce lancement : ne pas remontrer",
+                !AppUpdateLogic.shouldProposeKnown("v9.9", "9.8", "v9.9"));
+        check("nouvelle version depuis : proposer",
+                AppUpdateLogic.shouldProposeKnown("v9.10", "9.8", "v9.9"));
+        check("connue = installée : oublier",
+                !AppUpdateLogic.shouldProposeKnown("v9.8", "9.8", ""));
+        check("connue plus ancienne : jamais",
+                !AppUpdateLogic.shouldProposeKnown("v9.7", "9.8", ""));
+        check("aucune connue : rien",
+                !AppUpdateLogic.shouldProposeKnown("", "9.8", ""));
     }
 
     private static void check(String label, boolean ok) {

@@ -5,7 +5,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Logique pure des mises à jour de l'application (v9.5) : lecture
+ * Logique pure des mises à jour de l'application (v9.8) : lecture
  * de la dernière release GitHub publique
  * fustvmax-png/u1-home et comparaison de versions.
  * Aucun jeton, aucune donnée personnelle. Testable hors ligne.
@@ -17,7 +17,7 @@ final class AppUpdateLogic {
     static final String LATEST_RELEASE_URL =
             "https://api.github.com/repos/fustvmax-png/u1-home"
                     + "/releases/latest";
-    static final long CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000;
+    static final long CHECK_INTERVAL_MS = 60L * 60 * 1000;
 
     static final class Release {
         String tag = "";
@@ -40,12 +40,30 @@ final class AppUpdateLogic {
     private AppUpdateLogic() {
     }
 
-    /** Vérification automatique au plus une fois par jour. */
+    /** Vérification automatique au plus une fois par heure. */
     static boolean shouldCheck(long lastCheckMillis, long nowMillis) {
         if (lastCheckMillis <= 0) {
             return true;
         }
         return nowMillis - lastCheckMillis >= CHECK_INTERVAL_MS;
+    }
+
+    /**
+     * Une mise à jour déjà connue (vue lors d'une vérification
+     * précédente, pas encore installée) est reproposée à chaque
+     * nouveau démarrage tant qu'elle reste plus récente, même
+     * si l'utilisateur a touché « Plus tard » la fois d'avant.
+     * Dans le même lancement, on ne la remontre pas en boucle :
+     * {@code shownTagThisLaunch} est le tag déjà proposé depuis
+     * l'ouverture actuelle de l'application.
+     */
+    static boolean shouldProposeKnown(String knownTag,
+            String currentVersion, String shownTagThisLaunch) {
+        if (!isNewer(knownTag, currentVersion)) {
+            return false;
+        }
+        return knownTag == null
+                || !knownTag.equals(shownTagThisLaunch);
     }
 
     /**

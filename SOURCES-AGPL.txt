@@ -1,0 +1,38 @@
+Snapmaker Home 9.4 — sources et licence du slicer intégré
+==========================================================
+
+Le moteur de tranchage intégré à Snapmaker Home 9.4 est le
+moteur Snapmaker Orca 2.2.4 porté en Android par le projet
+libre « Your One Slicer for Android »
+(https://github.com/taylormadearmy/u1-slicer-for-android),
+sous licence GNU AGPL-3.0. La bibliothèque native
+lib/arm64-v8a/libprusaslicer-jni.so de l'APK est le binaire
+non modifié de sa release v5.0.15 (tag v5.0.15, commit
+4f8a674c8b147514bd73dc3ab42c9bd5c3290bfc). Les profils
+assets/orca_profiles/ viennent du même tag. Le texte complet
+de la licence AGPL-3.0 est dans l'APK
+(assets/LICENSE-AGPL-3.0.txt) et dans ce kit
+(LICENSE-AGPL-3.0.txt).
+
+Sources correspondantes :
+- Snapmaker Home (écran de tranchage maison, pont JNI
+  com.u1.slicer.*, préparation des fichiers, scripts de
+  construction) : archive
+  SnapmakerHome-9.4-sources.zip dans ce kit.
+- Moteur Your One Slicer for Android v5.0.15 :
+  https://github.com/taylormadearmy/u1-slicer-for-android/releases/tag/v5.0.15
+  (archive du tag :
+  https://codeload.github.com/taylormadearmy/u1-slicer-for-android/tar.gz/refs/tags/v5.0.15)
+- Sous-module OrcaSlicer du moteur :
+  https://github.com/taylormadearmy/OrcaSlicer
+  (référencé par le .gitmodules du tag v5.0.15)
+
+L'archive complète des sources du moteur pèse plusieurs
+centaines de Mo et n'est donc pas jointe à ce kit ; elle est
+téléchargeable aux adresses ci-dessus, au tag exact utilisé.
+Si tu ne peux pas la récupérer, demande-la à la personne qui
+t'a transmis ce kit : elle doit pouvoir te la fournir.
+
+Snapmaker, OrcaSlicer et MakerWorld sont des marques de leurs
+propriétaires respectifs. Application non officielle, sans
+affiliation.

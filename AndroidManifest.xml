@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="fr.fabrice.multiace"
+    android:versionCode="39"
+    android:versionName="9.4">
+
+    <uses-sdk
+        android:minSdkVersion="26"
+        android:targetSdkVersion="35" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Reprogrammer l'actualisation du widget caméra après un redémarrage. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Widgets (v7.2) : échéance d'actualisation exacte si
+         l'utilisateur l'autorise (Android 12+, écran « Alarmes et
+         rappels » proposé en une touche depuis les Réglages).
+         Sans elle, repli allowWhileIdle : le widget suit quand
+         même, l'autorisation ne fait que rendre l'échéance exacte. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Widgets (v7.2) : proposer en une touche « Batterie : sans
+         restriction » pour que MIUI/Android ne retarde pas
+         l'actualisation automatique. Jamais demandé d'office. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Photo/timelapse dans la galerie (v5.0) : Android 10+ passe
+         par MediaStore sans permission ; Android 8/9 seulement. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <!-- Connexion Tailscale automatique (v4.1) : voir si Tailscale est
+         installé et lui envoyer sa commande externe de connexion
+         (com.tailscale.ipn.CONNECT_VPN) sans ouvrir son interface.
+         Android 11+ exige cette déclaration de visibilité. -->
+    <queries>
+        <package android:name="com.tailscale.ipn" />
+        <!-- Slicer U1 compagnon (v8.0) : savoir s'il est installé. -->
+        <package android:name="com.u1.slicer.orca" />
+    </queries>
+
+    <!--
+      HTTP en clair autorisé : l'interface MultiACE d'une Snapmaker U1 est
+      servie en HTTP sur le réseau local ou via Tailscale, et chaque
+      utilisateur saisit l'adresse de SA machine (impossible à lister
+      à l'avance dans une network security config). L'application ne
+      charge que l'adresse saisie par l'utilisateur ; les liens vers
+      d'autres hôtes sont ouverts dans le navigateur. Voir README.md.
+    -->
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/AppTheme"
+        android:usesCleartextTraffic="true"
+        android:hardwareAccelerated="true"
+        android:allowBackup="true"
+        android:largeHeap="true"
+        android:extractNativeLibs="true"
+        android:supportsRtl="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:enableOnBackInvokedCallback="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- MakerWorld → U1 (v8.0) : partage d'un modèle ou d'un
+                 G-code vers Snapmaker Home (Bambu Handy, navigateur,
+                 slicer). Types étroits pour ne pas apparaître dans
+                 tous les partages. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="model/3mf" />
+                <data android:mimeType="application/vnd.ms-3mfdocument" />
+                <data android:mimeType="text/x-gcode" />
+                <data android:mimeType="application/x-gcode" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="model/3mf" />
+                <data android:mimeType="application/vnd.ms-3mfdocument" />
+                <data android:mimeType="text/x-gcode" />
+                <data android:mimeType="application/x-gcode" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".CameraWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_camera_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="fr.fabrice.multiace.action.REFRESH_CAMERA_WIDGET" />
+                <action android:name="fr.fabrice.multiace.action.PERIODIC_CAMERA_WIDGET" />
+                <action android:name="fr.fabrice.multiace.action.PAUSE_TOGGLE_CAMERA_WIDGET" />
+                <action android:name="fr.fabrice.multiace.action.CAPTURE_CAMERA_WIDGET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/camera_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".PrintWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_print_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="fr.fabrice.multiace.action.REFRESH_PRINT_WIDGET" />
+                <action android:name="fr.fabrice.multiace.action.PERIODIC_PRINT_WIDGET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/print_widget_info" />
+        </receiver>
+
+        <service
+            android:name=".PrintMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Temps réel widget caméra (v7.3) : images renouvelées
+             toutes les quelques secondes écran allumé seulement,
+             notification visible, aucun wake lock. -->
+        <service
+            android:name=".WidgetRealtimeService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Alerte firmware (v5.0) : réveil périodique ~12 h et
+             reprogrammation au boot. -->
+        <receiver
+            android:name=".FirmwareCheckReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="fr.fabrice.multiace.action.FIRMWARE_CHECK" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Lecture/partage des timelapses privés (v5.0), lecture
+             seule, accès par URI temporaire accordée. -->
+        <provider
+            android:name=".ShareFileProvider"
+            android:authorities="fr.fabrice.multiace.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

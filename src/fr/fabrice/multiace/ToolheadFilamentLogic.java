@@ -1,0 +1,340 @@
+package fr.fabrice.multiace;
+
+import java.util.Locale;
+
+/**
+ * Filament par tête sur l'Accueil (v7.8), logique pure testée hors
+ * ligne.
+ *
+ * Sources publiques (formats exacts) :
+ * - Objet Klipper Snapmaker {@code print_task_config} (Moonraker
+ *   /printer/objects/query?print_task_config) : tableaux par tête
+ *   physique (0..3) filament_exist bool[4] (capteur : filament
+ *   présent dans la tête), filament_type / filament_sub_type /
+ *   filament_vendor str[4] (« NONE » = non renseigné),
+ *   filament_color_rgba str[4] « RRGGBBAA » (défaut FFFFFFFF),
+ *   filament_official bool[4] (bobine RFID Snapmaker : l'écriture
+ *   de config est refusée sans FORCE).
+ * - Chargement/déchargement natif U1 (sans ACE), vérifié sur machine
+ *   réelle par le projet HelixScreen (doc FILAMENT_BACKEND_SNAPMAKER_U1) :
+ *     AUTO_FEEDING EXTRUDER=<n> LOAD=1
+ *     AUTO_FEEDING EXTRUDER=<n> UNLOAD=1
+ *   Le firmware chauffe lui-même à la température du matériau
+ *   déclaré pour la tête, alimente/purge (load) ou rétracte
+ *   (unload). C'est la commande de l'écran d'origine ; pas de
+ *   mouvement à froid inventé ici.
+ * - Déclaration matériau/couleur d'une tête, même commande que
+ *   l'écran d'origine :
+ *     SET_PRINT_FILAMENT_CONFIG CONFIG_EXTRUDER=<n> VENDOR=Generic
+ *         FILAMENT_TYPE=<type> FILAMENT_SUBTYPE='Basic'
+ *     SET_PRINT_FILAMENT_CONFIG CONFIG_EXTRUDER=<n>
+ *         FILAMENT_COLOR_RGBA=RRGGBBFF
+ *   Refusée sur une tête « official » (RFID) : on ne force jamais.
+ */
+final class ToolheadFilamentLogic {
+
+    private ToolheadFilamentLogic() {
+    }
+
+    static final int ACTION_LOAD = 0;
+    static final int ACTION_UNLOAD = 1;
+    static final int ACTION_DECLARE = 2;
+
+    /** Matériaux proposés (type firmware) + température indicative. */
+    static final String[] MATERIALS = {
+            "PLA", "PLA+", "PETG", "ABS", "ASA", "TPU", "PA", "PC"};
+    static final int[] MATERIAL_TEMPS = {210, 215, 240, 260, 260, 230, 270, 270};
+
+    /** Palette déclarable : noms français + #RRGGBB. */
+    static final String[] COLOR_NAMES = {
+            "Blanc", "Noir", "Gris", "Argent", "Rouge", "Orange",
+            "Jaune", "Vert vif", "Vert foncé", "Bleu", "Bleu foncé",
+            "Violet", "Rose", "Marron", "Beige", "Transparent"};
+    static final String[] COLOR_HEX = {
+            "#FFFFFF", "#1A1A1A", "#8A8D93", "#C0C4CC", "#E53935",
+            "#FB8C00", "#FDD835", "#43D17C", "#1E7B34", "#1E88E5",
+            "#0D3B8C", "#8E24AA", "#EC7FA5", "#6D4C41", "#D9C7A7",
+            "#BFE3EA"};
+
+    // ------------------------------------------------------------ Commandes
+
+    static String loadCommand(int head) {
+        checkHead(head);
+        return "AUTO_FEEDING EXTRUDER=" + head + " LOAD=1";
+    }
+
+    static String unloadCommand(int head) {
+        checkHead(head);
+        return "AUTO_FEEDING EXTRUDER=" + head + " UNLOAD=1";
+    }
+
+    /**
+     * Deux lignes SET_PRINT_FILAMENT_CONFIG (identité puis couleur),
+     * ou null si matériau/couleur invalides. Le type est restreint à
+     * la liste connue : aucun texte libre ne part en G-code.
+     */
+    static String[] filamentConfigCommands(int head, String material,
+                                           String colorHex) {
+        checkHead(head);
+        String type = normalizeMaterial(material);
+        String color = normalizeColor(colorHex);
+        if (type.isEmpty() || color.isEmpty()) {
+            return null;
+        }
+        String rgba = color.substring(1) + "FF";
+        return new String[]{
+                "SET_PRINT_FILAMENT_CONFIG CONFIG_EXTRUDER=" + head
+                        + " VENDOR=Generic FILAMENT_TYPE=" + type
+                        + " FILAMENT_SUBTYPE='Basic'",
+                "SET_PRINT_FILAMENT_CONFIG CONFIG_EXTRUDER=" + head
+                        + " FILAMENT_COLOR_RGBA=" + rgba};
+    }
+
+    /** Script complet de chargement : déclaration (si permise) + feed. */
+    static String loadScript(int head, String material, String colorHex,
+                             boolean official) {
+        StringBuilder script = new StringBuilder();
+        if (!official) {
+            String[] config = filamentConfigCommands(head, material, colorHex);
+            if (config != null) {
+                script.append(config[0]).append('\n').append(config[1])
+                        .append('\n');
+            }
+        }
+        script.append(loadCommand(head));
+        return script.toString();
+    }
+
+    static String declareScript(int head, String material, String colorHex) {
+        String[] config = filamentConfigCommands(head, material, colorHex);
+        return config == null ? null : config[0] + "\n" + config[1];
+    }
+
+    // ------------------------------------------------------------ Garde-fous
+
+    /**
+     * Raison de refus en français, ou "" si l'action peut partir.
+     * Chargement/déchargement refusés pendant impression ET pause
+     * (le feed natif perturberait le job ; l'écran d'origine les
+     * réserve hors impression), état inconnu refusé aussi. Une tête
+     * alimentée par un ACE renvoie vers l'onglet MultiACE.
+     */
+    static String refusalReason(int action, String printState, boolean aceFed,
+                                boolean loadedKnown, boolean loaded,
+                                boolean official) {
+        if (aceFed) {
+            return "Cette tête est alimentée par un ACE : utilise "
+                    + "l'onglet MultiACE pour charger/décharger.";
+        }
+        if ("printing".equals(printState) || "paused".equals(printState)) {
+            return "Impression en cours"
+                    + ("paused".equals(printState) ? " (en pause)" : "")
+                    + " : chargement/déchargement refusé pour ne pas "
+                    + "ruiner l'impression.";
+        }
+        if (printState == null || printState.isEmpty()) {
+            return "État d'impression inconnu (imprimante injoignable ?) : "
+                    + "action refusée par sécurité.";
+        }
+        if (action == ACTION_LOAD && loadedKnown && loaded) {
+            return "Un filament est déjà chargé dans cette tête : "
+                    + "décharge-le d'abord.";
+        }
+        if (action == ACTION_UNLOAD && loadedKnown && !loaded) {
+            return "Aucun filament détecté dans cette tête : "
+                    + "rien à décharger.";
+        }
+        if (action == ACTION_DECLARE && official) {
+            return "Bobine Snapmaker reconnue par RFID : l'imprimante "
+                    + "garde sa couleur/matériau, rien à déclarer.";
+        }
+        return "";
+    }
+
+    // ------------------------------------------------------------ Couleurs
+
+    /**
+     * « RRGGBBAA » firmware -> « #RRGGBB », ou "" si illisible,
+     * alpha 00, ou blanc par défaut sans matériau déclaré
+     * (FFFFFFFF est à la fois le blanc et la valeur d'usine).
+     */
+    static String colorFromRgba(String rgba, boolean materialKnown) {
+        if (rgba == null) {
+            return "";
+        }
+        String value = rgba.trim().toUpperCase(Locale.ROOT);
+        if (value.startsWith("#")) {
+            value = value.substring(1);
+        }
+        if (value.length() == 6) {
+            value = value + "FF";
+        }
+        if (value.length() != 8 || !isHex(value)) {
+            return "";
+        }
+        if ("00".equals(value.substring(6))) {
+            return "";
+        }
+        if ("FFFFFFFF".equals(value) && !materialKnown) {
+            return "";
+        }
+        return "#" + value.substring(0, 6);
+    }
+
+    /** « #RRGGBB » normalisé majuscules, ou "". */
+    static String normalizeColor(String color) {
+        if (color == null) {
+            return "";
+        }
+        String value = color.trim().toUpperCase(Locale.ROOT);
+        if (!value.startsWith("#")) {
+            value = "#" + value;
+        }
+        if (value.length() == 9 && isHex(value.substring(1))) {
+            value = value.substring(0, 7);
+        }
+        return value.length() == 7 && isHex(value.substring(1)) ? value : "";
+    }
+
+    /** Matériau connu (liste fermée), ou "". NONE -> "". */
+    static String normalizeMaterial(String material) {
+        if (material == null) {
+            return "";
+        }
+        String value = material.trim().toUpperCase(Locale.ROOT);
+        // Aucun caractère de commande ne doit passer (anti-injection).
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                    || c == '+' || c == ' ' || c == '-')) {
+                return "";
+            }
+        }
+        for (String known : MATERIALS) {
+            if (known.equals(value)) {
+                return known;
+            }
+        }
+        // Variantes firmware fréquentes ramenées au type de base.
+        if (value.startsWith("PLA")) {
+            return value.contains("+") || value.contains("PLUS")
+                    ? "PLA+" : "PLA";
+        }
+        if (value.startsWith("PETG")) {
+            return "PETG";
+        }
+        if (value.startsWith("ABS")) {
+            return "ABS";
+        }
+        if (value.startsWith("ASA")) {
+            return "ASA";
+        }
+        if (value.startsWith("TPU")) {
+            return "TPU";
+        }
+        return "";
+    }
+
+    /** Matériau affichable : brut sauf NONE/vide -> "". */
+    static String displayMaterial(String material) {
+        if (material == null) {
+            return "";
+        }
+        String value = material.trim();
+        return value.isEmpty() || "NONE".equalsIgnoreCase(value) ? "" : value;
+    }
+
+    static int materialTemp(String material) {
+        String type = normalizeMaterial(material);
+        for (int i = 0; i < MATERIALS.length; i++) {
+            if (MATERIALS[i].equals(type)) {
+                return MATERIAL_TEMPS[i];
+            }
+        }
+        return 240;
+    }
+
+    // ------------------------------------------- Déclaration locale (repli)
+
+    /**
+     * Déclarations locales par profil, format compact
+     * « 0:#RRGGBB:PLA;2:#RRGGBB:PETG ». Repli d'affichage quand
+     * l'imprimante ne rapporte ni couleur ni matériau (jamais
+     * présenté comme lu sur l'imprimante).
+     */
+    static String encodeDeclared(String[] colors, String[] materials) {
+        StringBuilder out = new StringBuilder();
+        for (int head = 0; head < 4; head++) {
+            String color = colors != null && head < colors.length
+                    ? normalizeColor(colors[head]) : "";
+            String material = materials != null && head < materials.length
+                    ? normalizeMaterial(materials[head]) : "";
+            if (color.isEmpty() && material.isEmpty()) {
+                continue;
+            }
+            if (out.length() > 0) {
+                out.append(';');
+            }
+            out.append(head).append(':').append(color).append(':')
+                    .append(material);
+        }
+        return out.toString();
+    }
+
+    /** Remplit colors[4]/materials[4] depuis le format encodé. */
+    static void decodeDeclared(String encoded, String[] colors,
+                               String[] materials) {
+        for (int i = 0; i < 4; i++) {
+            colors[i] = "";
+            materials[i] = "";
+        }
+        if (encoded == null) {
+            return;
+        }
+        for (String part : encoded.split(";")) {
+            String[] fields = part.split(":", -1);
+            if (fields.length != 3) {
+                continue;
+            }
+            int head;
+            try {
+                head = Integer.parseInt(fields[0].trim());
+            } catch (Exception e) {
+                continue;
+            }
+            if (head < 0 || head > 3) {
+                continue;
+            }
+            colors[head] = normalizeColor(fields[1]);
+            materials[head] = normalizeMaterial(fields[2]);
+        }
+    }
+
+    /** Libellé d'état d'une tête pour la carte Accueil. */
+    static String stateLabel(boolean aceFed, boolean loadedKnown,
+                             boolean loaded, String source) {
+        if (aceFed) {
+            return "ACE";
+        }
+        if (loadedKnown) {
+            return loaded ? "Chargé" : "Vide";
+        }
+        return "declared".equals(source) ? "Déclaré" : "";
+    }
+
+    private static boolean isHex(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F'))) {
+                return false;
+            }
+        }
+        return !value.isEmpty();
+    }
+
+    private static void checkHead(int head) {
+        if (head < 0 || head > 3) {
+            throw new IllegalArgumentException("Tête hors limites : " + head);
+        }
+    }
+}

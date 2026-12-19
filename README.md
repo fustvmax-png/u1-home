@@ -1,0 +1,44 @@
+# Snapmaker Home
+
+Application Android **non officielle** pour piloter une **Snapmaker U1** avec le firmware étendu paxx12 et MultiACE, depuis un téléphone Android (Android 8.0 ou plus récent, processeur arm64 pour le slicer intégré).
+
+> Snapmaker, OrcaSlicer et MakerWorld sont des marques de leurs propriétaires respectifs. Cette application n'est ni affiliée à Snapmaker, ni approuvée par Snapmaker.
+
+Elle ne contient l'adresse d'aucune imprimante : chacun configure la sienne au premier lancement, et les réglages restent sur son propre téléphone.
+
+## Télécharger
+
+La version **9.4** est disponible ici, en attendant la publication de l'APK dans les Releases GitHub :
+
+https://muse.ai/files/1533750933153464/1853236165881992/23a5blmofa7yw1ossgiku8no/SnapmakerHome94.apk
+
+Ce lien temporaire est valable jusqu'au **21 décembre 2026 à 14 h 01 (Europe/Paris)**.
+
+## Installation
+
+1. Ouvre le fichier `SnapmakerHome94.apk` sur ton téléphone.
+2. Android demandera d'autoriser l'installation depuis cette source (l'application ne vient pas du Play Store) : accepte.
+3. Ouvre Snapmaker Home.
+4. Entre l'adresse IP de **ta** Snapmaker U1, puis touche « Tester et enregistrer ».
+   - À la maison, sur le même Wi-Fi : son adresse locale, par exemple `192.168.1.50`.
+   - À distance, via Tailscale : son adresse Tailscale, par exemple `100.64.0.10`. Installe d'abord Tailscale, connecte-toi à ton compte et autorise le VPN une première fois ; ensuite Snapmaker Home demandera à Tailscale de se connecter toute seule à l'ouverture (réglable dans les Réglages).
+
+Les mises à jour s'installent par-dessus, sans désinstaller : profils, réglages et fichiers sont conservés.
+
+## Ce que fait l'application
+
+- **Accueil** : état de l'imprimante, caméra en direct (WebRTC), têtes T1-T4 en dessin aux vraies couleurs de bobine, températures, progression et temps restant, Pause / Annuler / arrêt d'urgence avec confirmation, écran miroir tactile.
+- **Fichiers** : fichiers de l'imprimante avec vignettes, lancement confirmé, suppression même pendant une impression (sauf le fichier en cours).
+- **MultiACE** : photo du vrai ACE Pro, bobines aux vraies couleurs synchronisées dans les deux sens avec la page web MultiACE, Charger / Décharger / Modifier couleur-matériau-quantité, séchage. Charger/Décharger par tête pour les utilisateurs sans ACE.
+- **MakerWorld → U1** (dans Plus) : récupérer un modèle MakerWorld avec son profil d'impression, le convertir pour la U1 (4 couleurs maximum), le trancher **dans l'application** avec le moteur Snapmaker Orca intégré, aperçu 3D du fichier tranché tournable au doigt avec curseur de couches, miniature image dans le G-code, envoi et impression après confirmation « Plateau libre et propre ? ».
+- **Plus** : historique des impressions (suppression un par un, compteurs d'entretien préservés), entretien, alerte firmware paxx12 (releases et build de développement, sans installation automatique), photo caméra, timelapse activable, notifications d'impression activables, widgets caméra et Impression.
+
+## Sources et licence
+
+Le moteur de tranchage intégré est le moteur Snapmaker Orca porté en Android par le projet libre « Your One Slicer for Android », sous licence **GNU AGPL-3.0**. Voir `LICENSE` et `SOURCES-AGPL.txt` pour le texte complet et les adresses des sources correspondantes au tag exact utilisé.
+
+Ce dépôt contient les sources texte de Snapmaker Home 9.4 (code Java, tests, profils, manifeste, script de construction). Les images binaires (`res/`) et la bibliothèque native du slicer (`jniLibs/`, binaire non modifié de la release v5.0.15 de Your One Slicer) ne sont pas dans ce dépôt : le connecteur utilisé pour la première publication n'accepte que des fichiers texte UTF-8. L'APK publié contient tout.
+
+## Construire
+
+`build.sh` construit sans Gradle ni Android Studio (JDK 17 + plateforme Android 35, téléchargés au besoin). La clé de signature et son mot de passe ne sont **pas** dans ce dépôt : fournis ton propre `multiace.keystore` et la variable d'environnement `KEYSTORE_PASS`. Une APK signée avec une autre clé ne s'installera pas par-dessus l'APK officiel de ce dépôt.

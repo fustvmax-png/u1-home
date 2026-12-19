@@ -1,0 +1,571 @@
+package fr.fabrice.multiace;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * Preparation du fichier a trancher par le moteur Snapmaker Orca
+ * embarque (v9.0), pur Java testable hors ligne.
+ *
+ * Le moteur natif n'applique le profil embarque dans le 3MF que si le
+ * fichier porte le marqueur snapmaker_authored_profile (ou un
+ * machine_start_gcode Klipper PRINT_START). On prepare donc, juste
+ * avant le tranchage, une copie « embed » du fichier converti :
+ * reglages auteur/process gardes, profil imprimante U1 superpose
+ * (assets/orca_profiles, projet Your One Slicer, AGPL-3.0), valeurs
+ * de refroidissement/debit sures U1, reglages choisis dans l'ecran
+ * Trancher, marqueur et nombre d'extrudeurs. Le fichier de la
+ * bibliotheque n'est jamais modifie.
+ */
+final class SlicerLogic {
+
+    private SlicerLogic() {
+    }
+
+    /** Reglages choisis dans l'ecran Trancher ; -1/0 = garder l'auteur. */
+    static final class Overrides {
+        float layerHeight;      // 0 = auteur
+        int infillPercent = -1; // -1 = auteur
+        int wallLoops = -1;     // -1 = auteur
+        int supports = -1;      // -1 = auteur, 0 = non, 1 = oui
+    }
+
+    static final class EmbedResult {
+        boolean ok;
+        String error = "";
+        byte[] data;
+        Map<String, Object> config = new LinkedHashMap<>();
+        int extruderCount = 1;
+    }
+
+    /** Cles de refroidissement/debit forcees aux valeurs sures U1. */
+    private static final String[] FILAMENT_SAFETY_KEYS = {
+            "filament_flow_ratio", "filament_max_volumetric_speed",
+            "fan_min_speed", "fan_max_speed", "overhang_fan_speed",
+            "additional_cooling_fan_speed", "fan_cooling_layer_time",
+            "reduce_fan_stop_start_freq", "close_fan_the_first_x_layers",
+            "full_fan_speed_layer", "slow_down_layer_time",
+            "slow_down_min_speed", "enable_pressure_advance",
+            "pressure_advance"
+    };
+
+    private static final Set<String> REMOVED_KEYS = new HashSet<>(
+            Arrays.asList("inherits", "inherits_group", "time_lapse_gcode",
+                    "wrapping_detection_gcode"));
+
+    /** Listes qui ne sont pas par filament : ne pas les rallonger. */
+    private static final Set<String> NON_FILAMENT_LISTS = new HashSet<>(
+            Arrays.asList("printable_area", "bed_exclude_area",
+                    "print_compatible_printers", "compatible_printers",
+                    "flush_volumes_matrix", "flush_volumes_vector",
+                    "extruder_offset", "extruder_colour",
+                    "wipe_tower_x", "wipe_tower_y"));
+
+    /**
+     * Prepare la copie embed. printer/process/filament : JSON des
+     * assets orca_profiles. extruderCount 1..4.
+     */
+    static EmbedResult embed(byte[] source, String printerJson,
+            String processJson, String filamentJson, Overrides overrides,
+            int extruderCount) {
+        EmbedResult result = new EmbedResult();
+        try {
+            int count = Math.max(1, Math.min(4, extruderCount));
+            result.extruderCount = count;
+            Map<String, Object> printer = jsonMap(printerJson);
+            Map<String, Object> process = jsonMap(processJson);
+            Map<String, Object> filament = jsonMap(filamentJson);
+
+            // Lire les entrees du 3MF source.
+            LinkedHashMap<String, byte[]> entries = new LinkedHashMap<>();
+            String settingsName = null;
+            ZipInputStream zip = new ZipInputStream(
+                    new ByteArrayInputStream(source));
+            ZipEntry entry;
+            byte[] buffer = new byte[64 * 1024];
+            while ((entry = zip.getNextEntry()) != null) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                int read;
+                while ((read = zip.read(buffer)) > 0) {
+                    out.write(buffer, 0, read);
+                }
+                String name = entry.getName();
+                entries.put(name, out.toByteArray());
+                String norm = name.replace('\\', '/').toLowerCase(Locale.ROOT);
+                if (norm.endsWith("project_settings.config")) {
+                    settingsName = name;
+                }
+            }
+            zip.close();
+            if (entries.isEmpty()) {
+                result.error = "Fichier 3MF illisible (archive vide).";
+                return result;
+            }
+
+            Map<String, Object> sourceSettings = null;
+            if (settingsName != null) {
+                try {
+                    sourceSettings = jsonMap(new String(
+                            entries.get(settingsName), StandardCharsets.UTF_8));
+                } catch (Exception ignored) {
+                    sourceSettings = null;
+                }
+            }
+
+            Map<String, Object> config = new LinkedHashMap<>();
+            if (sourceSettings != null && !sourceSettings.isEmpty()) {
+                // Profil auteur : garder process/filaments, superposer la
+                // machine U1 et les valeurs sures de refroidissement.
+                config.putAll(deepCopy(sourceSettings));
+                config.putAll(deepCopy(printer));
+                for (String key : FILAMENT_SAFETY_KEYS) {
+                    if (filament.containsKey(key)) {
+                        config.put(key, deepCopyValue(filament.get(key)));
+                    }
+                }
+                // Les couleurs/types/temperatures auteur reviennent apres
+                // l'overlay machine (le profil imprimante ne les porte pas,
+                // mais on reste explicite).
+                for (String key : new String[] {"filament_colour",
+                        "filament_type", "filament_settings_id",
+                        "nozzle_temperature",
+                        "nozzle_temperature_initial_layer",
+                        "hot_plate_temp", "hot_plate_temp_initial_layer",
+                        "textured_plate_temp", "cool_plate_temp"}) {
+                    if (sourceSettings.containsKey(key)) {
+                        config.put(key,
+                                deepCopyValue(sourceSettings.get(key)));
+                    }
+                }
+            } else {
+                config.putAll(deepCopy(printer));
+                config.putAll(deepCopy(process));
+                config.putAll(deepCopy(filament));
+            }
+
+            if (overrides != null) {
+                if (overrides.layerHeight > 0) {
+                    config.put("layer_height",
+                            formatNumber(overrides.layerHeight));
+                    config.put("initial_layer_print_height",
+                            formatNumber(Math.max(overrides.layerHeight,
+                                    0.2f)));
+                }
+                if (overrides.infillPercent >= 0) {
+                    config.put("sparse_infill_density",
+                            overrides.infillPercent + "%");
+                }
+                if (overrides.wallLoops > 0) {
+                    config.put("wall_loops",
+                            String.valueOf(overrides.wallLoops));
+                }
+                if (overrides.supports >= 0) {
+                    config.put("enable_support",
+                            overrides.supports == 1 ? "1" : "0");
+                    if (overrides.supports == 1
+                            && !config.containsKey("support_type")) {
+                        config.put("support_type", "tree(auto)");
+                    }
+                }
+            }
+
+            // Preuve desktop 19/12 : sans curr_bed_type, repli Cool
+            // Plate (plateau 35 degres) malgre hot_plate_temp=60.
+            if (!config.containsKey("curr_bed_type")) {
+                config.put("curr_bed_type", "Textured PEI Plate");
+            }
+            // Couleurs auteur aussi sur les extrudeurs (sinon jaune
+            // par defaut du profil imprimante).
+            if (config.get("filament_colour") instanceof List) {
+                config.put("extruder_colour",
+                        deepCopyValue(config.get("filament_colour")));
+            }
+
+            for (String key : REMOVED_KEYS) {
+                config.remove(key);
+            }
+            // G-code Bambu residuel : jamais dans le fichier a trancher.
+            for (String key : new ArrayList<>(config.keySet())) {
+                String lower = key.toLowerCase(Locale.ROOT);
+                if (lower.contains("ams") || lower.contains("bambu")) {
+                    config.remove(key);
+                }
+            }
+            Object filamentStart = config.get("filament_start_gcode");
+            if (filamentStart instanceof List) {
+                for (Object item : (List<?>) filamentStart) {
+                    String text = String.valueOf(item);
+                    if (text.contains("M142")
+                            || text.contains("air_filtration")) {
+                        config.remove("filament_start_gcode");
+                        break;
+                    }
+                }
+            }
+
+            config.put("layer_gcode", "G92 E0");
+            config.put("enable_arc_fitting", "1");
+            config.put("printer_settings_id",
+                    "Snapmaker U1 (0.4 nozzle) - multiplate");
+            config.put("print_compatible_printers",
+                    new ArrayList<Object>(Arrays.asList(
+                            "Snapmaker U1 (0.4 nozzle) - multiplate")));
+            if (!config.containsKey("print_settings_id")
+                    || String.valueOf(config.get("print_settings_id"))
+                            .trim().isEmpty()) {
+                config.put("print_settings_id",
+                        "0.20mm Standard @Snapmaker U1");
+            }
+            // Tetes independantes U1, pas un systeme SEMM/AMS.
+            config.put("single_extruder_multi_material", "0");
+            config.remove("single_extruder_multi_material_priming");
+            config.remove("manual_filament_change");
+            if (count > 1) {
+                config.put("enable_prime_tower", "1");
+            }
+            clampWipeTower(config, "wipe_tower_x");
+            clampWipeTower(config, "wipe_tower_y");
+            normalizeFilamentArrays(config, count);
+            config.put("extruder_count", String.valueOf(count));
+            config.put("snapmaker_authored_profile", "1");
+
+            String settingsJson = writeJson(config);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ZipOutputStream zout = new ZipOutputStream(out);
+            boolean written = false;
+            for (Map.Entry<String, byte[]> e : entries.entrySet()) {
+                String norm = e.getKey().replace('\\', '/')
+                        .toLowerCase(Locale.ROOT);
+                if (norm.endsWith(".gcode")) {
+                    continue; // G-code embarque etranger : jamais tranche
+                }
+                byte[] bytes = e.getValue();
+                if (e.getKey().equals(settingsName)) {
+                    bytes = settingsJson.getBytes(StandardCharsets.UTF_8);
+                    written = true;
+                }
+                zout.putNextEntry(new ZipEntry(e.getKey()));
+                zout.write(bytes);
+                zout.closeEntry();
+            }
+            if (!written) {
+                zout.putNextEntry(new ZipEntry(
+                        "Metadata/project_settings.config"));
+                zout.write(settingsJson.getBytes(StandardCharsets.UTF_8));
+                zout.closeEntry();
+            }
+            zout.close();
+            result.ok = true;
+            result.data = out.toByteArray();
+            result.config = config;
+            return result;
+        } catch (Throwable t) {
+            result.ok = false;
+            result.error = "Preparation du tranchage impossible : "
+                    + (t.getMessage() == null
+                            ? t.getClass().getSimpleName() : t.getMessage());
+            return result;
+        }
+    }
+
+    /** Valeurs par defaut de l'ecran Trancher, depuis le resume auteur. */
+    static Overrides defaultsFromSummary(ThreeMfConverter.Summary summary) {
+        Overrides overrides = new Overrides();
+        if (summary == null) {
+            return overrides;
+        }
+        overrides.layerHeight = parseFloat(summary.layerHeight, 0f);
+        overrides.wallLoops = parseInt(summary.wallLoops, -1);
+        String infill = summary.infill == null ? "" : summary.infill;
+        int percent = infill.indexOf('%');
+        if (percent > 0) {
+            overrides.infillPercent = parseInt(
+                    infill.substring(0, percent).trim(), -1);
+        }
+        String supports = summary.supports == null
+                ? "" : summary.supports.toLowerCase(Locale.ROOT);
+        if (supports.contains("oui") || supports.contains("activ")
+                || supports.contains("tree") || supports.contains("normal")) {
+            overrides.supports = 1;
+        } else if (supports.contains("non")
+                || supports.contains("aucun")) {
+            overrides.supports = 0;
+        }
+        return overrides;
+    }
+
+    /** Filament par tete lu dans l'en-tete du G-code tranche. */
+    static List<String> filamentPerHead(String gcodeHead) {
+        List<String> lines = new ArrayList<>();
+        if (gcodeHead == null) {
+            return lines;
+        }
+        for (String raw : gcodeHead.split("\n")) {
+            String line = raw.trim();
+            String lower = line.toLowerCase(Locale.ROOT);
+            if (lower.contains("filament used [g]") && line.contains("=")) {
+                lines.add(line.replaceFirst("^;\\s*", ""));
+            }
+        }
+        return lines;
+    }
+
+    static String gcodeName(String modelName) {
+        String base = modelName == null ? "modele" : modelName;
+        int dot = base.lastIndexOf('.');
+        if (dot > 0) {
+            base = base.substring(0, dot);
+        }
+        if (base.toLowerCase(Locale.ROOT).endsWith("-u1")) {
+            base = base.substring(0, base.length() - 3);
+        }
+        return base + ".gcode";
+    }
+
+    static String formatDuration(float seconds) {
+        if (seconds <= 0 || Float.isNaN(seconds)) {
+            return "";
+        }
+        int totalMinutes = Math.round(seconds / 60f);
+        int hours = totalMinutes / 60;
+        int minutes = totalMinutes % 60;
+        return hours > 0 ? hours + " h " + String.format(Locale.ROOT,
+                "%02d", minutes) : minutes + " min";
+    }
+
+    // ------------------------------------------------------------ interne
+
+    private static void normalizeFilamentArrays(Map<String, Object> config,
+            int count) {
+        for (Map.Entry<String, Object> e
+                : new ArrayList<>(config.entrySet())) {
+            String key = e.getKey().toLowerCase(Locale.ROOT);
+            if (NON_FILAMENT_LISTS.contains(key)
+                    || !(e.getValue() instanceof List)) {
+                continue;
+            }
+            List<Object> list = new ArrayList<>((List<?>) e.getValue());
+            if (list.isEmpty()) {
+                continue;
+            }
+            // Rallonger seulement (jamais tronquer la liste auteur) pour
+            // les cles par filament reconnaissables.
+            if (list.size() < count && (key.startsWith("filament_")
+                    || key.contains("temperature") || key.contains("temp")
+                    || key.startsWith("fan_") || key.contains("pressure")
+                    || key.contains("retract") || key.contains("cooling")
+                    || key.contains("slow_down") || key.contains("close_fan")
+                    || key.contains("full_fan") || key.contains("overhang")
+                    || key.contains("additional_cooling"))) {
+                Object pad = list.get(list.size() - 1);
+                while (list.size() < count) {
+                    list.add(pad);
+                }
+                config.put(e.getKey(), list);
+            }
+            // Valeurs "nil" : remplacer par la premiere valeur reelle.
+            boolean hasNil = false;
+            Object fallback = null;
+            for (Object item : list) {
+                if ("nil".equals(String.valueOf(item))) {
+                    hasNil = true;
+                } else if (fallback == null) {
+                    fallback = item;
+                }
+            }
+            if (hasNil) {
+                if (fallback == null) {
+                    config.remove(e.getKey());
+                } else {
+                    for (int i = 0; i < list.size(); i++) {
+                        if ("nil".equals(String.valueOf(list.get(i)))) {
+                            list.set(i, fallback);
+                        }
+                    }
+                    config.put(e.getKey(), list);
+                }
+            }
+        }
+        normalizeMatrix(config, "flush_volumes_matrix", count * count);
+        normalizeMatrix(config, "flush_volumes_vector", count * 2);
+    }
+
+    private static void normalizeMatrix(Map<String, Object> config,
+            String key, int target) {
+        Object value = config.get(key);
+        if (!(value instanceof List)) {
+            return;
+        }
+        List<Object> list = new ArrayList<>((List<?>) value);
+        Object pad = list.isEmpty() ? "0" : list.get(list.size() - 1);
+        while (list.size() < target) {
+            list.add(pad);
+        }
+        while (list.size() > target) {
+            list.remove(list.size() - 1);
+        }
+        config.put(key, list);
+    }
+
+    private static void clampWipeTower(Map<String, Object> config,
+            String key) {
+        Object value = config.get(key);
+        if (value instanceof List) {
+            List<Object> list = new ArrayList<>();
+            for (Object item : (List<?>) value) {
+                list.add(clampTowerValue(item));
+            }
+            config.put(key, list);
+        } else if (value != null) {
+            config.put(key, clampTowerValue(value));
+        }
+    }
+
+    private static Object clampTowerValue(Object value) {
+        float number = parseFloat(String.valueOf(value), Float.NaN);
+        if (Float.isNaN(number)) {
+            return value;
+        }
+        float clamped = Math.max(20f, Math.min(250f, number));
+        return clamped == number ? value : formatNumber(clamped);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> jsonMap(String json) {
+        Object parsed = MiniJson.parse(json == null ? "{}" : json);
+        if (parsed instanceof Map) {
+            return new LinkedHashMap<>((Map<String, Object>) parsed);
+        }
+        return new LinkedHashMap<>();
+    }
+
+    private static Map<String, Object> deepCopy(Map<String, Object> map) {
+        Map<String, Object> copy = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> e : map.entrySet()) {
+            copy.put(e.getKey(), deepCopyValue(e.getValue()));
+        }
+        return copy;
+    }
+
+    private static Object deepCopyValue(Object value) {
+        if (value instanceof List) {
+            return new ArrayList<>((List<?>) value);
+        }
+        if (value instanceof Map) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> map = (Map<String, Object>) value;
+            return deepCopy(map);
+        }
+        return value;
+    }
+
+    static String writeJson(Map<String, Object> map) {
+        StringBuilder sb = new StringBuilder("{");
+        boolean first = true;
+        for (Map.Entry<String, Object> e : map.entrySet()) {
+            if (!first) {
+                sb.append(',');
+            }
+            first = false;
+            sb.append(quote(e.getKey())).append(':');
+            writeValue(sb, e.getValue());
+        }
+        return sb.append('}').toString();
+    }
+
+    private static void writeValue(StringBuilder sb, Object value) {
+        if (value == null) {
+            sb.append("null");
+        } else if (value instanceof List) {
+            sb.append('[');
+            boolean first = true;
+            for (Object item : (List<?>) value) {
+                if (!first) {
+                    sb.append(',');
+                }
+                first = false;
+                // Orca attend des chaines dans project_settings.config.
+                sb.append(quote(String.valueOf(item)));
+            }
+            sb.append(']');
+        } else if (value instanceof Map) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> map = (Map<String, Object>) value;
+            sb.append(writeJson(map));
+        } else {
+            sb.append(quote(String.valueOf(value)));
+        }
+    }
+
+    private static String quote(String text) {
+        StringBuilder sb = new StringBuilder("\"");
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            switch (c) {
+                case '"': sb.append("\\\""); break;
+                case '\\': sb.append("\\\\"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\t': sb.append("\\t"); break;
+                default:
+                    if (c < 0x20) {
+                        sb.append(String.format(Locale.ROOT,
+                                "\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+            }
+        }
+        return sb.append('"').toString();
+    }
+
+    private static String formatNumber(float value) {
+        if (value == Math.round(value)) {
+            return String.valueOf(Math.round(value));
+        }
+        String text = String.format(Locale.ROOT, "%.3f", value);
+        while (text.endsWith("0")) {
+            text = text.substring(0, text.length() - 1);
+        }
+        return text.endsWith(".") ? text + "0" : text;
+    }
+
+    private static float parseFloat(String text, float fallback) {
+        if (text == null) {
+            return fallback;
+        }
+        try {
+            return Float.parseFloat(text.trim().replace(',', '.'));
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private static int parseInt(String text, int fallback) {
+        if (text == null) {
+            return fallback;
+        }
+        try {
+            return Integer.parseInt(text.trim());
+        } catch (Exception e) {
+            try {
+                return Math.round(Float.parseFloat(
+                        text.trim().replace(',', '.')));
+            } catch (Exception ignored) {
+                return fallback;
+            }
+        }
+    }
+}

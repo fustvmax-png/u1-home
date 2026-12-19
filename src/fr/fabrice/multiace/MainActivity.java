@@ -207,6 +207,9 @@ public class MainActivity extends Activity {
         FirmwareUpdateManager.scheduleAlarm(this);
         FirmwareUpdateManager.maybeCheck(this, false, null);
         MaintenanceStore.checkDueNotifications(this);
+        // Mises à jour de l'application via GitHub (v9.5) : au
+        // démarrage au plus une fois par jour, échec silencieux.
+        AppUpdateManager.maybeCheckOnStartup(this);
     }
 
     /** Affiche l'interface principale (adresse déjà configurée). */
@@ -259,7 +262,7 @@ public class MainActivity extends Activity {
         header.setPadding(dp(16), dp(10), dp(16), dp(10));
 
         TextView title = new TextView(this);
-        title.setText("Snapmaker Home");
+        title.setText("U1 Home");
         title.setTextColor(COLOR_TEXT);
         title.setTextSize(19);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1108,8 +1111,8 @@ public class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         String ua = settings.getUserAgentString();
-        if (ua != null && !ua.contains("SnapmakerHome-Android/4.2")) {
-            settings.setUserAgentString(ua + " SnapmakerHome-Android/4.2");
+        if (ua != null && !ua.contains("U1Home-Android/4.2")) {
+            settings.setUserAgentString(ua + " U1Home-Android/4.2");
         }
 
         CookieManager cookies = CookieManager.getInstance();
@@ -1352,7 +1355,7 @@ public class MainActivity extends Activity {
         Toast.makeText(this,
                 "Connecte-toi si le site le demande, choisis le profil de "
                         + "l’auteur puis touche Télécharger : le fichier "
-                        + "arrivera dans Snapmaker Home.",
+                        + "arrivera dans U1 Home.",
                 Toast.LENGTH_LONG).show();
     }
 
@@ -1361,7 +1364,8 @@ public class MainActivity extends Activity {
         final String[] items = {"Écran de l'imprimante",
                 "Historique", "MakerWorld → U1", "Photos et timelapses",
                 "Mises à jour firmware", "Entretien",
-                "Page web MultiACE", "Réglages"};
+                "Page web MultiACE", "Vérifier les mises à jour",
+                "Réglages"};
         new AlertDialog.Builder(this)
                 .setTitle("Plus")
                 .setItems(items, new android.content.DialogInterface.OnClickListener() {
@@ -1381,6 +1385,9 @@ public class MainActivity extends Activity {
                             goMaintenance();
                         } else if (which == 6) {
                             goWebMultiAce();
+                        } else if (which == 7) {
+                            AppUpdateManager.checkManually(
+                                    MainActivity.this);
                         } else {
                             showSettings();
                         }
@@ -2177,7 +2184,7 @@ public class MainActivity extends Activity {
             connection.setUseCaches(false);
             connection.setRequestProperty("Cache-Control", "no-cache");
             connection.setRequestProperty("Pragma", "no-cache");
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/7.9");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/7.9");
             int code = connection.getResponseCode();
             if (code < 200 || code >= 300) {
                 throw new IllegalStateException("HTTP " + code + " sur " + url);
@@ -2543,7 +2550,7 @@ public class MainActivity extends Activity {
             connection.setReadTimeout(readTimeoutMs);
             connection.setRequestMethod("POST");
             connection.setDoOutput(true);
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/7.8");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/7.8");
             OutputStream output = connection.getOutputStream();
             output.write(new byte[0]);
             output.close();
@@ -2577,7 +2584,7 @@ public class MainActivity extends Activity {
                     connection.setUseCaches(false);
             connection.setRequestProperty("Cache-Control", "no-cache");
             connection.setRequestProperty("Pragma", "no-cache");
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/7.9");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/7.9");
                     OutputStream output = connection.getOutputStream();
                     output.write(new byte[0]);
                     output.close();
@@ -2626,15 +2633,15 @@ public class MainActivity extends Activity {
         scroll.addView(layout);
 
         TextView title = new TextView(this);
-        title.setText("Snapmaker Home");
+        title.setText("U1 Home");
         title.setTextColor(COLOR_TEXT);
         title.setTextSize(28);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         layout.addView(title);
 
         TextView intro = new TextView(this);
-        intro.setText("Bienvenue ! Indique l'adresse de ta Snapmaker U1 pour "
-                + "la contrôler depuis Snapmaker Home.\n\n"
+        intro.setText("Application non officielle, non affiliée à Snapmaker.\n\nBienvenue ! Indique l'adresse de ta Snapmaker U1 pour "
+                + "la contrôler depuis U1 Home.\n\n"
                 + "Tu la trouves sur l'écran de l'imprimante (réglages réseau) "
                 + "ou dans l'application Tailscale si tu l'utilises à distance.");
         intro.setTextColor(COLOR_MUTED);
@@ -2816,7 +2823,7 @@ public class MainActivity extends Activity {
         timelapseHint.setText("Pendant une impression, une image de la "
                 + "caméra est capturée à l'intervalle choisi, puis la "
                 + "vidéo MP4 est assemblée à la fin et copiée dans la "
-                + "galerie (Movies/Snapmaker Home). Le téléphone doit "
+                + "galerie (Movies/U1 Home). Le téléphone doit "
                 + "rester joignable à l'imprimante (même Wi-Fi ou "
                 + "Tailscale) ; la surveillance discrète reste affichée "
                 + "et Android peut la limiter à environ 6 h par jour. "
@@ -3032,7 +3039,7 @@ public class MainActivity extends Activity {
                     } catch (Exception e) {
                         Toast.makeText(MainActivity.this,
                                 "Ouvre Paramètres Android → Applications → "
-                                        + "Snapmaker Home → Alarmes et rappels, "
+                                        + "U1 Home → Alarmes et rappels, "
                                         + "puis autorise.",
                                 Toast.LENGTH_LONG).show();
                     }
@@ -3045,7 +3052,7 @@ public class MainActivity extends Activity {
         if (powerManager != null
                 && !powerManager.isIgnoringBatteryOptimizations(getPackageName())) {
             Button batteryButton = new Button(this);
-            batteryButton.setText("Batterie : sans restriction pour Snapmaker Home");
+            batteryButton.setText("Batterie : sans restriction pour U1 Home");
             batteryButton.setAllCaps(false);
             batteryButton.setTextColor(COLOR_TEXT);
             batteryButton.setBackgroundColor(Color.TRANSPARENT);
@@ -3059,7 +3066,7 @@ public class MainActivity extends Activity {
                     } catch (Exception e) {
                         Toast.makeText(MainActivity.this,
                                 "Ouvre Paramètres Android → Applications → "
-                                        + "Snapmaker Home → Batterie → "
+                                        + "U1 Home → Batterie → "
                                         + "Sans restriction.",
                                 Toast.LENGTH_LONG).show();
                     }
@@ -3356,7 +3363,7 @@ public class MainActivity extends Activity {
     /**
      * Photo caméra (v5.0) : snapshot haute résolution de
      * l'imprimante active, enregistré dans la galerie (album
-     * Snapmaker Home), partage proposé. Android 8/9 : permission
+     * U1 Home), partage proposé. Android 8/9 : permission
      * d'écriture demandée une fois.
      */
     private void takePhoto() {
@@ -3409,7 +3416,7 @@ public class MainActivity extends Activity {
                         new AlertDialog.Builder(MainActivity.this)
                                 .setTitle("Photo enregistrée")
                                 .setMessage("Dans ta galerie, album "
-                                        + "Snapmaker Home.")
+                                        + "U1 Home.")
                                 .setNegativeButton("Fermer", null)
                                 .setPositiveButton("Partager",
                                         new android.content.DialogInterface
@@ -3657,7 +3664,7 @@ public class MainActivity extends Activity {
             connection.setUseCaches(false);
             connection.setRequestProperty("Cache-Control", "no-cache");
             connection.setRequestProperty("Pragma", "no-cache");
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/7.9");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/7.9");
             int code = connection.getResponseCode();
             return code >= 200 && code < 400;
         } catch (Exception e) {
@@ -3725,7 +3732,7 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Fichier partagé/ouvert vers Snapmaker Home (.3mf ou .gcode) :
+     * Fichier partagé/ouvert vers U1 Home (.3mf ou .gcode) :
      * copié dans la bibliothèque de l'app, écran MakerWorld → U1
      * ouvert dessus. Aucun autre intent n'est intercepté.
      */
@@ -3952,7 +3959,7 @@ public class MainActivity extends Activity {
                                             + "anti-robot bloque, télécharge le "
                                             + ".3mf dans ton navigateur puis "
                                             + "importe-le ou partage-le vers "
-                                            + "Snapmaker Home.")
+                                            + "U1 Home.")
                                     .setPositiveButton("Compris", null)
                                     .show();
                         }
@@ -4073,6 +4080,9 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         activityResumed = true;
+        // Retour des réglages « sources inconnues » (v9.5) :
+        // lancer l'installation de la mise à jour téléchargée.
+        AppUpdateManager.maybeInstallPending(this);
         // Retour au premier plan : les widgets se recalent tout
         // seuls (anti-rafale, échéance garantie sans repoussage).
         CameraWidgetProvider.requestAutoUpdate(this);

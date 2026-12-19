@@ -78,7 +78,7 @@ public final class MoonrakerUploadTest {
      */
     private static void testUploadLargeWithSpaces() throws Exception {
         File file = tempGcode("Loup 15 cm.gcode", 5 * 1024 * 1024);
-        String boundary = "----SnapmakerHomeTest";
+        String boundary = "----U1HomeTest";
         byte[] head = MoonrakerUpload.multipartHead(boundary,
                 file.getName());
         byte[] tail = MoonrakerUpload.multipartTail(boundary);

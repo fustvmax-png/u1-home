@@ -62,7 +62,9 @@ public class ShareFileProvider extends ContentProvider {
                     || canonicalFile.startsWith(canonicalBase + File.separator
                             + "timelapse_videos" + File.separator)
                     || canonicalFile.startsWith(canonicalBase + File.separator
-                            + "makerworld" + File.separator);
+                            + "makerworld" + File.separator)
+                    || canonicalFile.startsWith(canonicalBase + File.separator
+                            + "updates" + File.separator);
             if (!allowed) {
                 throw new FileNotFoundException("Chemin refusé");
             }
@@ -91,6 +93,10 @@ public class ShareFileProvider extends ContentProvider {
     @Override
     public String getType(Uri uri) {
         String name = uri.getLastPathSegment();
+        if (name != null && name.toLowerCase(java.util.Locale.ROOT)
+                .endsWith(".apk")) {
+            return "application/vnd.android.package-archive";
+        }
         if (name != null && name.toLowerCase(java.util.Locale.ROOT)
                 .endsWith(".mp4")) {
             return "video/mp4";

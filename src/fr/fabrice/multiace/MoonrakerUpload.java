@@ -140,7 +140,7 @@ final class MoonrakerUpload {
     static String diagnostic(String filename, long fileBytes, int code,
             String serverMessage, String exception) {
         StringBuilder sb = new StringBuilder();
-        sb.append("Diagnostic envoi G-code Snapmaker Home 9.2\n");
+        sb.append("Diagnostic envoi G-code U1 Home 9.2\n");
         sb.append("Fichier : ").append(safeFilename(filename))
                 .append(" (").append(fileBytes).append(" octets)\n");
         sb.append("HTTP : ").append(code).append('\n');
@@ -168,7 +168,7 @@ final class MoonrakerUpload {
     static Result upload(String origin, File file, Progress progress)
             throws Exception {
         Result result = new Result();
-        String boundary = "----SnapmakerHome"
+        String boundary = "----U1Home"
                 + Long.toHexString(System.nanoTime());
         byte[] head = multipartHead(boundary, file.getName());
         byte[] tail = multipartTail(boundary);

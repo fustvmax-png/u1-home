@@ -242,7 +242,7 @@ final class RemoteScreenView extends FrameLayout {
             activeConnection = connection;
             connection.setConnectTimeout(3000);
             connection.setReadTimeout(3000);
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/4.2");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/4.2");
             if (etag != null) {
                 connection.setRequestProperty("If-None-Match", etag);
             }
@@ -312,7 +312,7 @@ final class RemoteScreenView extends FrameLayout {
                     ServerConfig.printerHomeUrl(serverUrl)).openConnection();
             connection.setConnectTimeout(2500);
             connection.setReadTimeout(2500);
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/4.2");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/4.2");
             int code = connection.getResponseCode();
             return code >= 200 && code < 500;
         } catch (Exception e) {
@@ -449,7 +449,7 @@ final class RemoteScreenView extends FrameLayout {
                     connection.setReadTimeout(2500);
                     connection.setRequestMethod("POST");
                     connection.setDoOutput(true);
-                    connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/4.2");
+                    connection.setRequestProperty("User-Agent", "U1Home-Android/4.2");
                     OutputStream output = connection.getOutputStream();
                     output.write(new byte[0]);
                     output.close();

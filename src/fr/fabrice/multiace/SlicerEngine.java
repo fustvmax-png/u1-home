@@ -98,7 +98,7 @@ final class SlicerEngine {
             SlicerLogic.Overrides overrides, Progress progress) {
         Outcome outcome = new Outcome();
         StringBuilder diagnostic = new StringBuilder();
-        diagnostic.append("Snapmaker Home 9.1 — diagnostic slicer\n");
+        diagnostic.append("U1 Home 9.1 — diagnostic slicer\n");
         diagnostic.append("Appareil : ").append(Build.MANUFACTURER)
                 .append(' ').append(Build.MODEL)
                 .append(" · Android ").append(Build.VERSION.RELEASE)

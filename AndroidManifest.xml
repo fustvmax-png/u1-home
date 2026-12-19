@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="fr.fabrice.multiace"
-    android:versionCode="39"
-    android:versionName="9.4">
+    android:versionCode="41"
+    android:versionName="9.6">
 
     <uses-sdk
         android:minSdkVersion="26"
         android:targetSdkVersion="35" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Mises à jour automatiques GitHub (v9.5) : installer la
+         nouvelle version téléchargée, après accord de l'utilisateur
+         dans les réglages Android « sources inconnues ». -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Reprogrammer l'actualisation du widget caméra après un redémarrage. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -72,7 +76,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!-- MakerWorld → U1 (v8.0) : partage d'un modèle ou d'un
-                 G-code vers Snapmaker Home (Bambu Handy, navigateur,
+                 G-code vers U1 Home (Bambu Handy, navigateur,
                  slicer). Types étroits pour ne pas apparaître dans
                  tous les partages. -->
             <intent-filter>

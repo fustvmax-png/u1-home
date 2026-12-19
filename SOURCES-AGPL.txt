@@ -1,7 +1,7 @@
-Snapmaker Home 9.4 — sources et licence du slicer intégré
+U1 Home 9.4 — sources et licence du slicer intégré
 ==========================================================
 
-Le moteur de tranchage intégré à Snapmaker Home 9.4 est le
+Le moteur de tranchage intégré à U1 Home 9.4 est le
 moteur Snapmaker Orca 2.2.4 porté en Android par le projet
 libre « Your One Slicer for Android »
 (https://github.com/taylormadearmy/u1-slicer-for-android),
@@ -15,10 +15,10 @@ de la licence AGPL-3.0 est dans l'APK
 (LICENSE-AGPL-3.0.txt).
 
 Sources correspondantes :
-- Snapmaker Home (écran de tranchage maison, pont JNI
+- U1 Home (écran de tranchage maison, pont JNI
   com.u1.slicer.*, préparation des fichiers, scripts de
   construction) : archive
-  SnapmakerHome-9.4-sources.zip dans ce kit.
+  U1Home-9.4-sources.zip dans ce kit.
 - Moteur Your One Slicer for Android v5.0.15 :
   https://github.com/taylormadearmy/u1-slicer-for-android/releases/tag/v5.0.15
   (archive du tag :

@@ -1,4 +1,4 @@
-Snapmaker Home 9.1 — moteur de tranchage embarqué
+U1 Home 9.1 — moteur de tranchage embarqué
 ==================================================
 
 Le tranchage dans l'application utilise le moteur Snapmaker Orca
@@ -12,12 +12,12 @@ interface JNI com.u1.slicer.
 
 Ce moteur et ces profils sont sous licence GNU Affero General
 Public License v3.0 (AGPL-3.0), texte complet dans
-LICENSE-AGPL-3.0.txt à côté de ce fichier. Snapmaker Home,
+LICENSE-AGPL-3.0.txt à côté de ce fichier. U1 Home,
 distribué avec ce moteur, est donc fourni sous AGPL-3.0 :
 le code source complet correspondant (application, moteur,
 profils et scripts de construction, sans clé de signature ni
 données personnelles) est fourni dans le kit de partage
-Snapmaker Home, archive « sources ».
+U1 Home, archive « sources ».
 
 Snapmaker, OrcaSlicer et MakerWorld sont des marques de leurs
 propriétaires respectifs ; ce projet n'est affilié ni à

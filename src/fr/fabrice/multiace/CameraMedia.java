@@ -22,7 +22,7 @@ import java.util.Locale;
 /**
  * Photo caméra (v5.0) : snapshot haute résolution de l'imprimante
  * active, enregistré dans la galerie Android (album
- * « Snapmaker Home ») et partageable. Réutilise les adresses
+ * « U1 Home ») et partageable. Réutilise les adresses
  * snapshot existantes (/webcam/snapshot.jpg, repli
  * /server/files/camera/monitor.jpg).
  *
@@ -31,15 +31,15 @@ import java.util.Locale;
  */
 final class CameraMedia {
 
-    static final String ALBUM = "Snapmaker Home";
+    static final String ALBUM = "U1 Home";
     private static final int MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
 
     private CameraMedia() {
     }
 
-    /** Nom daté : SnapmakerHome-20261218-171500.jpg */
+    /** Nom daté : U1Home-20261218-171500.jpg */
     static String photoFileName(long nowMillis) {
-        return "SnapmakerHome-" + stamp(nowMillis) + ".jpg";
+        return "U1Home-" + stamp(nowMillis) + ".jpg";
     }
 
     static String stamp(long nowMillis) {
@@ -84,7 +84,7 @@ final class CameraMedia {
                 photoFileName(System.currentTimeMillis()));
     }
 
-    /** Enregistre un JPEG dans Pictures/Snapmaker Home. */
+    /** Enregistre un JPEG dans Pictures/U1 Home. */
     static Uri saveImageToGallery(Context context, byte[] jpeg, String fileName)
             throws Exception {
         ContentValues values = new ContentValues();
@@ -123,7 +123,7 @@ final class CameraMedia {
         return uri;
     }
 
-    /** Copie un MP4 local dans Movies/Snapmaker Home. */
+    /** Copie un MP4 local dans Movies/U1 Home. */
     static Uri saveVideoToGallery(Context context, File video, String fileName)
             throws Exception {
         ContentValues values = new ContentValues();
@@ -195,7 +195,7 @@ final class CameraMedia {
             connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setConnectTimeout(4000);
             connection.setReadTimeout(8000);
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/5.0");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/5.0");
             int code = connection.getResponseCode();
             if (code < 200 || code >= 300) {
                 throw new IllegalStateException("HTTP " + code);

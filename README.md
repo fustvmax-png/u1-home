@@ -1,4 +1,4 @@
-# Snapmaker Home
+# U1 Home
 
 Application Android **non officielle** pour piloter une **Snapmaker U1** avec le firmware étendu paxx12 et MultiACE, depuis un téléphone Android (Android 8.0 ou plus récent, processeur arm64 pour le slicer intégré).
 
@@ -8,22 +8,22 @@ Elle ne contient l'adresse d'aucune imprimante : chacun configure la sienne au p
 
 ## Télécharger
 
-La version **9.5** est disponible dans les Releases GitHub :
+La version **9.6** est disponible dans les Releases GitHub :
 
-https://github.com/fustvmax-png/snapmaker-home/releases/tag/v9.5
+https://github.com/fustvmax-png/u1-home/releases/tag/v9.6
 
-Télécharge le fichier `SnapmakerHome95.apk` dans les Assets de la release.
+Télécharge le fichier `U1Home96.apk` dans les Assets de la release.
 
 **Mises à jour automatiques** : à partir de la 9.5, l'application vérifie toute seule les nouvelles versions publiées ici (au démarrage, une fois par jour, ou à tout moment dans Plus → Vérifier les mises à jour) et propose de les télécharger et de les installer en un toucher.
 
 ## Installation
 
-1. Ouvre le fichier `SnapmakerHome95.apk` sur ton téléphone.
+1. Ouvre le fichier `U1Home96.apk` sur ton téléphone.
 2. Android demandera d'autoriser l'installation depuis cette source (l'application ne vient pas du Play Store) : accepte.
-3. Ouvre Snapmaker Home.
+3. Ouvre U1 Home.
 4. Entre l'adresse IP de **ta** Snapmaker U1, puis touche « Tester et enregistrer ».
    - À la maison, sur le même Wi-Fi : son adresse locale, par exemple `192.168.1.50`.
-   - À distance, via Tailscale : son adresse Tailscale, par exemple `100.64.0.10`. Installe d'abord Tailscale, connecte-toi à ton compte et autorise le VPN une première fois ; ensuite Snapmaker Home demandera à Tailscale de se connecter toute seule à l'ouverture (réglable dans les Réglages).
+   - À distance, via Tailscale : son adresse Tailscale, par exemple `100.64.0.10`. Installe d'abord Tailscale, connecte-toi à ton compte et autorise le VPN une première fois ; ensuite U1 Home demandera à Tailscale de se connecter toute seule à l'ouverture (réglable dans les Réglages).
 
 Les mises à jour s'installent par-dessus, sans désinstaller : profils, réglages et fichiers sont conservés.
 
@@ -39,7 +39,7 @@ Les mises à jour s'installent par-dessus, sans désinstaller : profils, réglag
 
 Le moteur de tranchage intégré est le moteur Snapmaker Orca porté en Android par le projet libre « Your One Slicer for Android », sous licence **GNU AGPL-3.0**. Voir `LICENSE` et `SOURCES-AGPL.txt` pour le texte complet et les adresses des sources correspondantes au tag exact utilisé.
 
-Ce dépôt contient les sources texte de Snapmaker Home 9.4 (code Java, tests, profils, manifeste, script de construction). Les images binaires (`res/`) et la bibliothèque native du slicer (`jniLibs/`, binaire non modifié de la release v5.0.15 de Your One Slicer) ne sont pas dans ce dépôt : le connecteur utilisé pour la première publication n'accepte que des fichiers texte UTF-8. L'APK publié contient tout.
+Ce dépôt contient les sources texte de U1 Home 9.6 (code Java, tests, profils, manifeste, script de construction). Les images binaires (`res/`) et la bibliothèque native du slicer (`jniLibs/`, binaire non modifié de la release v5.0.15 de Your One Slicer) ne sont pas dans ce dépôt : le connecteur utilisé pour la première publication n'accepte que des fichiers texte UTF-8. L'APK publié contient tout.
 
 ## Construire
 

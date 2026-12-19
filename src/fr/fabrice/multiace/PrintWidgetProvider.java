@@ -292,7 +292,7 @@ public class PrintWidgetProvider extends AppWidgetProvider {
         if (profile == null) {
             Content content = new Content();
             content.state = "Aucune imprimante configurée";
-            content.detail = "Ouvrez Snapmaker Home pour configurer l'adresse";
+            content.detail = "Ouvrez U1 Home pour configurer l'adresse";
             return content;
         }
         try {
@@ -477,7 +477,7 @@ public class PrintWidgetProvider extends AppWidgetProvider {
             connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setConnectTimeout(WidgetLogic.CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(WidgetLogic.READ_TIMEOUT_MS);
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/7.3");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/7.3");
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("Cache-Control", "no-cache");
             int code = connection.getResponseCode();

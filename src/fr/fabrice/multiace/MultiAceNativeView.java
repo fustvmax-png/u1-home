@@ -369,7 +369,7 @@ final class MultiAceNativeView extends LinearLayout {
             connection.setUseCaches(false);
             connection.setRequestProperty("Cache-Control", "no-cache");
             connection.setRequestProperty("Pragma", "no-cache");
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/7.7");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/7.7");
             int code = connection.getResponseCode();
             String body = readBody(code >= 200 && code < 300
                     ? connection.getInputStream()
@@ -627,7 +627,7 @@ final class MultiAceNativeView extends LinearLayout {
             connection.setReadTimeout(COMMAND_READ_TIMEOUT_MS);
             connection.setRequestMethod("POST");
             connection.setDoOutput(true);
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/4.2");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/4.2");
             OutputStream output = connection.getOutputStream();
             output.write(new byte[0]);
             output.close();
@@ -1070,7 +1070,7 @@ final class MultiAceNativeView extends LinearLayout {
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json");
             connection.setRequestProperty("User-Agent",
-                    "SnapmakerHome-Android/7.7");
+                    "U1Home-Android/7.7");
             OutputStream output = connection.getOutputStream();
             output.write(json.getBytes("UTF-8"));
             output.close();

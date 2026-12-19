@@ -369,7 +369,7 @@ final class FirmwareUpdateManager {
             connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setConnectTimeout(6000);
             connection.setReadTimeout(10000);
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/5.0");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/5.0");
             connection.setRequestProperty("Accept", "application/vnd.github+json");
             int code = connection.getResponseCode();
             if (code < 200 || code >= 300) {

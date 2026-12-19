@@ -59,7 +59,7 @@ if [ ! -f "$KEYSTORE" ]; then
         -alias "$KEY_ALIAS" \
         -keyalg RSA -keysize 2048 -validity 10000 \
         -storepass "$KEYSTORE_PASS" -keypass "$KEYSTORE_PASS" \
-        -dname "CN=Snapmaker Home, OU=Personnel, O=Snapmaker Home, C=FR"
+        -dname "CN=U1 Home, OU=Personnel, O=U1 Home, C=FR"
 fi
 
 BUILD_DIR="$PROJECT_DIR/build"
@@ -74,7 +74,7 @@ echo "Compilation des ressources…"
     --manifest "$PROJECT_DIR/AndroidManifest.xml" \
     --java "$BUILD_DIR/gen" \
     --min-sdk-version 26 --target-sdk-version 35 \
-    --version-code 39 --version-name 9.4 \
+    --version-code 41 --version-name 9.6 \
     -A "$PROJECT_DIR/assets" \
     -o "$BUILD_DIR/unsigned.apk" \
     "$BUILD_DIR/compiled/res.zip"

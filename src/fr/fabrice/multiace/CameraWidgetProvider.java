@@ -387,7 +387,7 @@ public class CameraWidgetProvider extends AppWidgetProvider {
         if (serverUrl == null) {
             Content content = new Content();
             content.tracking = "Aucune imprimante configurée";
-            content.status = "Ouvrez Snapmaker Home pour configurer l'adresse";
+            content.status = "Ouvrez U1 Home pour configurer l'adresse";
             content.useFeedback = false;
             pushContent(context, appWidgetIds, content);
             return false;
@@ -601,7 +601,7 @@ public class CameraWidgetProvider extends AppWidgetProvider {
     }
 
     /**
-     * Capture : photo fraîche vers la galerie album Snapmaker Home,
+     * Capture : photo fraîche vers la galerie album U1 Home,
      * sans ouvrir l'app. Android 10+ sans permission ; Android 8/9
      * exige WRITE_EXTERNAL_STORAGE (demandée via le bouton Photo
      * de l'app, échec expliqué ici).
@@ -682,7 +682,7 @@ public class CameraWidgetProvider extends AppWidgetProvider {
                     deadline - SystemClock.elapsedRealtime()));
             connection.setRequestMethod("POST");
             connection.setDoOutput(true);
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/7.3");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/7.3");
             OutputStream output = connection.getOutputStream();
             output.write(new byte[0]);
             output.close();
@@ -863,7 +863,7 @@ public class CameraWidgetProvider extends AppWidgetProvider {
             connection.setReadTimeout(WidgetLogic.boundedTimeout(
                     WidgetLogic.READ_TIMEOUT_MS,
                     deadline - SystemClock.elapsedRealtime()));
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/7.3");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/7.3");
             connection.setRequestProperty("Accept", "application/json");
             connection.setUseCaches(false);
             connection.setRequestProperty("Cache-Control", "no-cache, no-store");
@@ -941,7 +941,7 @@ public class CameraWidgetProvider extends AppWidgetProvider {
                     deadlineElapsedMs - SystemClock.elapsedRealtime()));
             connection.setInstanceFollowRedirects(true);
             connection.setUseCaches(false);
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/7.3");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/7.3");
             connection.setRequestProperty("Accept", "multipart/x-mixed-replace, image/*");
             connection.setRequestProperty("Cache-Control", "no-cache, no-store");
             connection.setRequestProperty("Pragma", "no-cache");
@@ -994,7 +994,7 @@ public class CameraWidgetProvider extends AppWidgetProvider {
                     WidgetLogic.READ_TIMEOUT_MS,
                     deadlineElapsedMs - SystemClock.elapsedRealtime()));
             connection.setInstanceFollowRedirects(true);
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/7.3");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/7.3");
             connection.setRequestProperty("Accept", "image/*");
             connection.setUseCaches(false);
             connection.setRequestProperty("Cache-Control", "no-cache, no-store");

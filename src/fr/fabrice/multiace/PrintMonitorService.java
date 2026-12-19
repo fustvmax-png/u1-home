@@ -598,13 +598,13 @@ public class PrintMonitorService extends Service {
             return;
         }
         NotificationChannel monitor = new NotificationChannel(
-                CHANNEL_MONITOR, "Snapmaker Home — surveillance",
+                CHANNEL_MONITOR, "U1 Home — surveillance",
                 NotificationManager.IMPORTANCE_LOW);
         monitor.setDescription(
                 "État discret de l'impression surveillée, sans son.");
         monitor.setShowBadge(false);
         NotificationChannel events = new NotificationChannel(
-                CHANNEL_EVENTS, "Snapmaker Home — événements",
+                CHANNEL_EVENTS, "U1 Home — événements",
                 NotificationManager.IMPORTANCE_DEFAULT);
         events.setDescription(
                 "Impression terminée, pause, erreur, filament, coupure…");
@@ -620,7 +620,7 @@ public class PrintMonitorService extends Service {
             currentConnection = connection;
             connection.setConnectTimeout(4000);
             connection.setReadTimeout(5000);
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/4.2");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/4.2");
             connection.setRequestProperty("Accept", "application/json");
             int code = connection.getResponseCode();
             if (code < 200 || code >= 300) {

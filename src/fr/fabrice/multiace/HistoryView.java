@@ -504,7 +504,7 @@ final class HistoryView extends LinearLayout {
             connection.setReadTimeout(8000);
             connection.setRequestMethod("DELETE");
             connection.setRequestProperty("User-Agent",
-                    "SnapmakerHome-Android/7.13");
+                    "U1Home-Android/7.13");
             int code = connection.getResponseCode();
             InputStream stream = code >= 200 && code < 300
                     ? connection.getInputStream()
@@ -572,7 +572,7 @@ final class HistoryView extends LinearLayout {
             currentGet = connection;
             connection.setConnectTimeout(4000);
             connection.setReadTimeout(readTimeoutMs);
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/4.2");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/4.2");
             int code = connection.getResponseCode();
             if (code < 200 || code >= 300) {
                 throw new IllegalStateException("HTTP " + code);

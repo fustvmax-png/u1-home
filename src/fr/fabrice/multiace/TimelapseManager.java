@@ -345,11 +345,11 @@ final class TimelapseManager {
             session.videoFileName = videoName;
             session.state = "done";
             session.error = "";
-            // Copie galerie (Movies/Snapmaker Home) : si elle échoue,
+            // Copie galerie (Movies/U1 Home) : si elle échoue,
             // la vidéo reste dans l'app, partageable.
             try {
                 CameraMedia.saveVideoToGallery(context, video,
-                        "SnapmakerHome-timelapse-" + session.id + ".mp4");
+                        "U1Home-timelapse-" + session.id + ".mp4");
             } catch (Exception ignored) {
             }
             // Nettoyage des images temporaires après assemblage.
@@ -420,7 +420,7 @@ final class TimelapseManager {
                     PendingIntent.FLAG_UPDATE_CURRENT
                             | PendingIntent.FLAG_IMMUTABLE);
             String text = session.displayTitle()
-                    + " · vidéo dans la galerie (Movies/Snapmaker Home) "
+                    + " · vidéo dans la galerie (Movies/U1 Home) "
                     + "et dans Plus → Photos et timelapses.";
             Notification notification = new Notification.Builder(
                     context, PrintMonitorService.CHANNEL_EVENTS)

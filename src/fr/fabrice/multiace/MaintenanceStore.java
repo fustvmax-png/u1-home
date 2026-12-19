@@ -211,7 +211,7 @@ final class MaintenanceStore {
             connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setConnectTimeout(4000);
             connection.setReadTimeout(8000);
-            connection.setRequestProperty("User-Agent", "SnapmakerHome-Android/5.0");
+            connection.setRequestProperty("User-Agent", "U1Home-Android/5.0");
             connection.setRequestProperty("Accept", "application/json");
             int code = connection.getResponseCode();
             if (code < 200 || code >= 300) {

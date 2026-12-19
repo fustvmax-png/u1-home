@@ -9,7 +9,7 @@ import com.u1.slicer.viewer.NativePreviewMesh;
  * Pont JNI minimal vers libprusaslicer-jni.so, le moteur Snapmaker
  * Orca 2.2.4 du projet « Your One Slicer for Android »
  * (taylormadearmy/u1-slicer-for-android v5.0.15, AGPL-3.0).
- * Seules les methodes utilisees par Snapmaker Home sont declarees ;
+ * Seules les methodes utilisees par U1 Home sont declarees ;
  * les noms de package/classe/methodes sont ceux attendus par le
  * moteur natif. Licence : assets/LICENSE-AGPL-3.0.txt, mentions :
  * assets/NOTICE-slicer.txt, sources dans le kit de partage.

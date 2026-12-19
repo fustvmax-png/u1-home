@@ -74,10 +74,10 @@ final class MediaView extends ScrollView {
         content.addView(title);
 
         TextView intro = mutedText("La photo enregistre l'image de la caméra "
-                + "dans ta galerie (album Snapmaker Home) et peut être "
+                + "dans ta galerie (album U1 Home) et peut être "
                 + "partagée. Le timelapse capture une image pendant "
                 + "l'impression et assemble une vidéo MP4 à la fin, "
-                + "copiée dans la galerie (Movies/Snapmaker Home).");
+                + "copiée dans la galerie (Movies/U1 Home).");
         intro.setPadding(0, dp(8), 0, dp(4));
         content.addView(intro);
 

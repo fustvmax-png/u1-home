@@ -161,8 +161,9 @@ final class SlicerEngine {
                 if (progress != null) {
                     progress.onProgress(2, "Preparation du profil U1");
                 }
-                SlicerLogic.EmbedResult embed = SlicerLogic.embed(
-                        readAll(model),
+                toLoad = new File(workDir, "modele-a-trancher.3mf");
+                SlicerLogic.EmbedResult embed = SlicerLogic.embedFile(
+                        model, toLoad,
                         readAsset(context,
                                 "orca_profiles/printer/snapmaker_u1.json"),
                         readAsset(context,
@@ -176,15 +177,13 @@ final class SlicerEngine {
                     return outcome;
                 }
                 embedConfig = embed.config;
-                toLoad = new File(workDir, "modele-a-trancher.3mf");
-                writeAll(toLoad, embed.data);
                 diagnostic.append("Profil embarque : ")
                         .append(embedConfig.size()).append(" cles\n");
             } else {
                 // STL : copie dans le dossier de travail, le G-code
                 // sortira a cote (output.gcode).
                 toLoad = new File(workDir, "modele-a-trancher.stl");
-                writeAll(toLoad, readAll(model));
+                copyFile(model, toLoad);
             }
             File output = new File(workDir, "output.gcode");
             if (output.exists()) {
@@ -570,30 +569,6 @@ final class SlicerEngine {
             return out.toString("UTF-8");
         } finally {
             in.close();
-        }
-    }
-
-    private static byte[] readAll(File file) throws Exception {
-        FileInputStream in = new FileInputStream(file);
-        try {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[64 * 1024];
-            int read;
-            while ((read = in.read(buffer)) > 0) {
-                out.write(buffer, 0, read);
-            }
-            return out.toByteArray();
-        } finally {
-            in.close();
-        }
-    }
-
-    private static void writeAll(File file, byte[] data) throws Exception {
-        FileOutputStream out = new FileOutputStream(file);
-        try {
-            out.write(data);
-        } finally {
-            out.close();
         }
     }
 

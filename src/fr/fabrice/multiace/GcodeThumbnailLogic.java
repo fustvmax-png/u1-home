@@ -1,7 +1,11 @@
 package fr.fabrice.multiace;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -244,10 +248,26 @@ final class GcodeThumbnailLogic {
         if (data == null) {
             return null;
         }
+        return platePngFrom3mf(new ByteArrayInputStream(data));
+    }
+
+    /** En flux : seul le PNG plateau (plafonné) entre en mémoire. */
+    static byte[] platePngFrom3mf(File file) {
+        if (file == null || !file.isFile()) {
+            return null;
+        }
+        try {
+            return platePngFrom3mf(new BufferedInputStream(
+                    new FileInputStream(file)));
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static byte[] platePngFrom3mf(InputStream input) {
         byte[] fallback = null;
         try {
-            ZipInputStream zip = new ZipInputStream(
-                    new ByteArrayInputStream(data));
+            ZipInputStream zip = new ZipInputStream(input);
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
                 String name = entry.getName();
@@ -267,7 +287,7 @@ final class GcodeThumbnailLogic {
                 }
             }
             zip.close();
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             return fallback;
         }
         return fallback;

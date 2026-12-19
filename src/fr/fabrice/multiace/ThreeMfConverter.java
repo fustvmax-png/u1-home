@@ -1,8 +1,15 @@
 package fr.fabrice.multiace;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -154,7 +161,9 @@ final class ThreeMfConverter {
 
     private static final double BED_MM = 270.0;
     private static final long MAX_TOTAL_BYTES = 512L * 1024 * 1024;
-    private static final int MAX_SCAN_BYTES = 32 * 1024 * 1024;
+    private static final int MAX_CONFIG_BYTES = 8 * 1024 * 1024;
+    private static final int MAX_MODEL_SETTINGS_BYTES = 16 * 1024 * 1024;
+    private static final int BUFFER_BYTES = 64 * 1024;
 
     private static final Set<String> REMOVED_GCODE_KEYS = new HashSet<>(
             Arrays.asList(
@@ -188,13 +197,43 @@ final class ThreeMfConverter {
     // API
     // ------------------------------------------------------------------
 
+    private interface StreamOpener {
+        InputStream open() throws IOException;
+    }
+
     static Summary analyze(byte[] data) {
+        if (data == null || data.length == 0) {
+            return failedSummary("Fichier vide.");
+        }
+        return analyze(new StreamOpener() {
+            @Override public InputStream open() {
+                return new ByteArrayInputStream(data);
+            }
+        });
+    }
+
+    /** Analyse en flux : la géométrie n'est jamais chargée entière. */
+    static Summary analyze(File file) {
+        if (file == null || !file.isFile() || file.length() == 0) {
+            return failedSummary("Fichier vide ou introuvable.");
+        }
+        final File source = file;
+        return analyze(new StreamOpener() {
+            @Override public InputStream open() throws IOException {
+                return new BufferedInputStream(new FileInputStream(source));
+            }
+        });
+    }
+
+    private static Summary analyze(StreamOpener opener) {
         try {
-            Parsed parsed = parse(data);
+            Parsed parsed = parse(opener);
             if (parsed.error != null) {
                 return failedSummary(parsed.error);
             }
             return buildSummary(parsed, null, null);
+        } catch (OutOfMemoryError e) {
+            return failedSummary(tooBigMessage());
         } catch (Throwable t) {
             return failedSummary("Fichier 3MF illisible : " + message(t));
         }
@@ -211,98 +250,243 @@ final class ThreeMfConverter {
      */
     static Result convert(byte[] data, int[] filamentToHead) {
         Result result = new Result();
+        if (data == null || data.length == 0) {
+            result.error = "Fichier vide.";
+            result.summary = failedSummary(result.error);
+            return result;
+        }
         try {
-            Parsed parsed = parse(data);
-            if (parsed.error != null) {
-                result.error = parsed.error;
-                result.summary = failedSummary(parsed.error);
-                return result;
-            }
-            int count = parsed.filaments.size();
-            String mappingError = validateMapping(filamentToHead, count);
-            if (mappingError != null) {
-                result.error = mappingError;
-                result.summary = buildSummary(parsed, null, null);
-                return result;
-            }
-            SlotPlan plan = plan(filamentToHead, count);
-            List<Filament> finalFilaments = finalFilaments(parsed, plan);
-
-            List<String> removedKeys = new ArrayList<>();
-            Map<String, Object> settings = transformSettings(parsed, plan,
-                    finalFilaments, removedKeys);
-            String settingsJson = writeJson(settings);
-            String modelSettings = remapModelSettings(
-                    parsed.modelSettingsText, plan);
-
-            boolean needContentTypesPatch = parsed.settingsEntryName == null
-                    && parsed.contentTypesName != null
-                    && !containsIgnoreCase(parsed.contentTypesText,
-                            "Extension=\"config\"");
-
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            ZipOutputStream zip = new ZipOutputStream(out);
-            boolean settingsWritten = false;
-            for (Entry entry : parsed.entries.values()) {
-                String norm = normalizePath(entry.name);
+            convert(new StreamOpener() {
+                @Override public InputStream open() {
+                    return new ByteArrayInputStream(data);
+                }
+            }, out, filamentToHead, result);
+            if (result.ok) {
+                result.data = out.toByteArray();
+            }
+        } catch (OutOfMemoryError e) {
+            fail(result, tooBigMessage());
+        } catch (Throwable t) {
+            fail(result, "Conversion impossible : " + message(t));
+        }
+        return result;
+    }
+
+    /**
+     * Conversion fichier -> fichier en flux (deux passes ZIP, tampons
+     * de 64 Ko) : ni le 3MF source, ni la géométrie, ni le résultat
+     * ne sont chargés en mémoire. Source et destination peuvent être
+     * le même fichier (reconversion) : écriture temporaire puis
+     * remplacement seulement en cas de succès.
+     */
+    static Result convert(File source, File destination,
+            int[] filamentToHead) {
+        Result result = new Result();
+        if (source == null || !source.isFile() || source.length() == 0) {
+            result.error = "Fichier vide ou introuvable.";
+            result.summary = failedSummary(result.error);
+            return result;
+        }
+        File temp = null;
+        try {
+            File parent = destination.getAbsoluteFile().getParentFile();
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs();
+            }
+            temp = File.createTempFile("u1home-convert-", ".3mf", parent);
+            final File src = source;
+            OutputStream out = new BufferedOutputStream(
+                    new FileOutputStream(temp));
+            try {
+                convert(new StreamOpener() {
+                    @Override public InputStream open() throws IOException {
+                        return new BufferedInputStream(
+                                new FileInputStream(src));
+                    }
+                }, out, filamentToHead, result);
+            } finally {
+                out.close();
+            }
+            if (!result.ok) {
+                temp.delete();
+                return result;
+            }
+            if (destination.exists() && !destination.delete()) {
+                throw new IOException("remplacement du fichier impossible");
+            }
+            if (!temp.renameTo(destination)) {
+                copyFile(temp, destination);
+                temp.delete();
+            }
+            result.data = null;
+            return result;
+        } catch (OutOfMemoryError e) {
+            if (temp != null) {
+                temp.delete();
+            }
+            fail(result, tooBigMessage());
+            return result;
+        } catch (Throwable t) {
+            if (temp != null) {
+                temp.delete();
+            }
+            fail(result, "Conversion impossible : " + message(t));
+            return result;
+        }
+    }
+
+    private static void fail(Result result, String error) {
+        result.ok = false;
+        result.error = error;
+        result.data = null;
+        if (result.summary == null || result.summary.ok) {
+            result.summary = failedSummary(error);
+        }
+    }
+
+    private static String tooBigMessage() {
+        return "Ce modèle est trop gros pour la mémoire du téléphone. "
+                + "Essaie une version allégée du modèle, ou convertis-le "
+                + "sur un ordinateur.";
+    }
+
+    private static void copyFile(File from, File to) throws IOException {
+        InputStream in = new BufferedInputStream(new FileInputStream(from));
+        try {
+            OutputStream out = new BufferedOutputStream(
+                    new FileOutputStream(to));
+            try {
+                byte[] buffer = new byte[BUFFER_BYTES];
+                int read;
+                while ((read = in.read(buffer)) > 0) {
+                    out.write(buffer, 0, read);
+                }
+            } finally {
+                out.close();
+            }
+        } finally {
+            in.close();
+        }
+    }
+
+    private static void convert(StreamOpener opener, OutputStream out,
+            int[] filamentToHead, Result result) throws IOException {
+        Parsed parsed = parse(opener);
+        if (parsed.error != null) {
+            result.error = parsed.error;
+            result.summary = failedSummary(parsed.error);
+            return;
+        }
+        int count = parsed.filaments.size();
+        String mappingError = validateMapping(filamentToHead, count);
+        if (mappingError != null) {
+            result.error = mappingError;
+            result.summary = buildSummary(parsed, null, null);
+            return;
+        }
+        SlotPlan plan = plan(filamentToHead, count);
+        if (!plan.identityEffective && parsed.modelSettingsTooLarge) {
+            result.error = "Les réglages par pièce de ce modèle sont "
+                    + "trop gros pour changer les têtes sur le téléphone. "
+                    + "Garde les têtes du fichier ou convertis-le sur "
+                    + "un ordinateur.";
+            result.summary = buildSummary(parsed, filamentToHead, null);
+            return;
+        }
+        List<Filament> finalFilaments = finalFilaments(parsed, plan);
+        List<String> removedKeys = new ArrayList<>();
+        Map<String, Object> settings = transformSettings(parsed, plan,
+                finalFilaments, removedKeys);
+        byte[] settingsBytes = writeJson(settings)
+                .getBytes(StandardCharsets.UTF_8);
+        String modelSettings = remapModelSettings(
+                parsed.modelSettingsText, plan);
+        byte[] modelSettingsBytes = modelSettings == null ? null
+                : modelSettings.getBytes(StandardCharsets.UTF_8);
+        boolean needContentTypesPatch = parsed.settingsEntryName == null
+                && parsed.contentTypesName != null
+                && !containsIgnoreCase(parsed.contentTypesText,
+                        "Extension=\"config\"");
+        byte[] contentTypesBytes = needContentTypesPatch
+                ? patchContentTypes(parsed.contentTypesText)
+                        .getBytes(StandardCharsets.UTF_8) : null;
+
+        // Deuxième passe : copie entrée par entrée en flux. Seules
+        // les petites configs sont remplacées ; géométrie, plaques,
+        // peinture et images traversent par tampons de 64 Ko.
+        ZipOutputStream zip = new ZipOutputStream(out);
+        Set<String> written = new HashSet<>();
+        boolean settingsWritten = false;
+        ZipInputStream zin = new ZipInputStream(opener.open());
+        try {
+            ZipEntry ze;
+            byte[] buffer = new byte[BUFFER_BYTES];
+            while ((ze = zin.getNextEntry()) != null) {
+                if (ze.isDirectory() || written.contains(ze.getName())) {
+                    continue;
+                }
+                String norm = normalizePath(ze.getName());
                 if (isRemovedEntry(norm)) {
                     continue;
                 }
-                byte[] bytes = entry.bytes;
-                if (entry.name.equals(parsed.settingsEntryName)) {
-                    bytes = settingsJson.getBytes(StandardCharsets.UTF_8);
-                    settingsWritten = true;
-                } else if (entry.name.equals(parsed.modelSettingsName)
-                        && modelSettings != null) {
-                    bytes = modelSettings.getBytes(StandardCharsets.UTF_8);
-                } else if (needContentTypesPatch
-                        && entry.name.equals(parsed.contentTypesName)) {
-                    bytes = patchContentTypes(parsed.contentTypesText)
-                            .getBytes(StandardCharsets.UTF_8);
+                written.add(ze.getName());
+                ZipEntry entry = new ZipEntry(ze.getName());
+                if (ze.getTime() > 0) {
+                    entry.setTime(ze.getTime());
                 }
-                writeEntry(zip, entry.name, bytes, entry.time);
+                zip.putNextEntry(entry);
+                if (ze.getName().equals(parsed.settingsEntryName)) {
+                    zip.write(settingsBytes);
+                    settingsWritten = true;
+                } else if (ze.getName().equals(parsed.modelSettingsName)
+                        && modelSettingsBytes != null) {
+                    zip.write(modelSettingsBytes);
+                } else if (needContentTypesPatch
+                        && ze.getName().equals(parsed.contentTypesName)) {
+                    zip.write(contentTypesBytes);
+                } else {
+                    int read;
+                    while ((read = zin.read(buffer)) > 0) {
+                        zip.write(buffer, 0, read);
+                    }
+                }
+                zip.closeEntry();
             }
-            if (!settingsWritten) {
-                writeEntry(zip, "Metadata/project_settings.config",
-                        settingsJson.getBytes(StandardCharsets.UTF_8), 0);
-            }
-            zip.close();
-
-            result.ok = true;
-            result.data = out.toByteArray();
-            result.removedKeys = removedKeys;
-            result.summary = buildSummary(parsed, filamentToHead,
-                    removedKeys);
-            return result;
-        } catch (Throwable t) {
-            result.ok = false;
-            result.error = "Conversion impossible : " + message(t);
-            result.data = null;
-            if (result.summary == null) {
-                result.summary = failedSummary(result.error);
-            }
-            return result;
+        } finally {
+            zin.close();
         }
+        if (!settingsWritten) {
+            writeEntry(zip, "Metadata/project_settings.config",
+                    settingsBytes, 0);
+        }
+        zip.finish();
+        zip.flush();
+        result.ok = true;
+        result.error = "";
+        result.removedKeys = removedKeys;
+        result.summary = buildSummary(parsed, filamentToHead, removedKeys);
     }
 
     // ------------------------------------------------------------------
     // Lecture du 3MF
     // ------------------------------------------------------------------
 
+    /** Métadonnées d'entrée seulement : aucun contenu géométrique. */
     private static final class Entry {
         String name;
-        byte[] bytes;
         long time;
     }
 
     private static final class Parsed {
         String error;
-        LinkedHashMap<String, Entry> entries = new LinkedHashMap<>();
+        List<Entry> entries = new ArrayList<>();
         Map<String, Object> settings; // null si absent/illisible
         String settingsEntryName;
         boolean settingsUnreadable;
         String modelSettingsName;
         String modelSettingsText;
+        boolean modelSettingsTooLarge;
         String sliceInfoText;
         String contentTypesName;
         String contentTypesText;
@@ -314,42 +498,131 @@ final class ThreeMfConverter {
         double maxX;
         double minY;
         double maxY;
+        // État du scan géométrie en flux.
+        double rawMinX = Double.POSITIVE_INFINITY;
+        double rawMaxX = Double.NEGATIVE_INFINITY;
+        double rawMinY = Double.POSITIVE_INFINITY;
+        double rawMaxY = Double.NEGATIVE_INFINITY;
+        List<double[]> translations = new ArrayList<>();
+        boolean complexTransform;
     }
 
-    private static Parsed parse(byte[] data) {
+    /**
+     * Première passe en flux : on ne garde en mémoire que les petites
+     * configs (plafonnées) et les métadonnées d'entrées. La géométrie
+     * .model est scannée par morceaux (bornes, peinture, items) puis
+     * jetée ; tout le reste est lu et jeté par tampons de 64 Ko.
+     */
+    private static Parsed parse(StreamOpener opener) {
         Parsed parsed = new Parsed();
-        if (data == null || data.length == 0) {
-            parsed.error = "Fichier vide.";
-            return parsed;
-        }
+        boolean hasModel = false;
         try {
-            ZipInputStream zip = new ZipInputStream(
-                    new ByteArrayInputStream(data));
-            long total = 0;
-            ZipEntry ze;
-            byte[] buffer = new byte[65536];
-            while ((ze = zip.getNextEntry()) != null) {
-                if (ze.isDirectory()) {
-                    continue;
-                }
-                ByteArrayOutputStream entryOut = new ByteArrayOutputStream();
-                int read;
-                while ((read = zip.read(buffer)) > 0) {
-                    total += read;
-                    if (total > MAX_TOTAL_BYTES) {
-                        parsed.error = "Fichier 3MF trop gros"
-                                + " (plus de 512 Mo décompressé).";
-                        return parsed;
+            ZipInputStream zip = new ZipInputStream(opener.open());
+            try {
+                long total = 0;
+                ZipEntry ze;
+                byte[] buffer = new byte[BUFFER_BYTES];
+                while ((ze = zip.getNextEntry()) != null) {
+                    if (ze.isDirectory()) {
+                        continue;
                     }
-                    entryOut.write(buffer, 0, read);
+                    Entry entry = new Entry();
+                    entry.name = ze.getName();
+                    entry.time = ze.getTime();
+                    parsed.entries.add(entry);
+                    String norm = normalizePath(entry.name);
+                    boolean isModel = norm.endsWith(".model");
+                    if (isModel) {
+                        hasModel = true;
+                    }
+                    int captureCap = -1;
+                    if (norm.equals("metadata/project_settings.config")) {
+                        parsed.settingsEntryName = entry.name;
+                        captureCap = MAX_CONFIG_BYTES;
+                    } else if (norm.equals(
+                            "metadata/model_settings.config")) {
+                        parsed.modelSettingsName = entry.name;
+                        captureCap = MAX_MODEL_SETTINGS_BYTES;
+                    } else if (norm.equals("metadata/slice_info.config")
+                            || norm.equals("[content_types].xml")) {
+                        captureCap = 1024 * 1024;
+                    }
+                    ByteArrayOutputStream captured = captureCap >= 0
+                            ? new ByteArrayOutputStream() : null;
+                    boolean captureOverflow = false;
+                    GeometryScanner scanner = isModel
+                            ? new GeometryScanner(parsed, norm) : null;
+                    int read;
+                    while ((read = zip.read(buffer)) > 0) {
+                        total += read;
+                        if (total > MAX_TOTAL_BYTES) {
+                            parsed.error = "Ce modèle est trop gros "
+                                    + "pour être converti sur le "
+                                    + "téléphone (plus de 512 Mo "
+                                    + "décompressé). Essaie une version "
+                                    + "allégée ou un ordinateur.";
+                            return parsed;
+                        }
+                        if (scanner != null) {
+                            scanner.feed(buffer, read);
+                        }
+                        if (captured != null && !captureOverflow) {
+                            if (captured.size() + read > captureCap) {
+                                captureOverflow = true;
+                                captured = null;
+                            } else {
+                                captured.write(buffer, 0, read);
+                            }
+                        }
+                    }
+                    if (scanner != null) {
+                        scanner.finish();
+                    }
+                    if (captureCap >= 0) {
+                        String text = captured == null ? null
+                                : new String(captured.toByteArray(),
+                                        StandardCharsets.UTF_8);
+                        if (norm.equals(
+                                "metadata/project_settings.config")) {
+                            if (text == null) {
+                                parsed.settings = null;
+                                parsed.settingsUnreadable = true;
+                            } else {
+                                try {
+                                    Object json = MiniJson.parse(text);
+                                    if (json instanceof Map) {
+                                        @SuppressWarnings("unchecked")
+                                        Map<String, Object> map =
+                                                (Map<String, Object>) json;
+                                        parsed.settings = map;
+                                        parsed.settingsUnreadable = false;
+                                    } else {
+                                        parsed.settingsUnreadable = true;
+                                    }
+                                } catch (RuntimeException e) {
+                                    parsed.settingsUnreadable = true;
+                                }
+                            }
+                        } else if (norm.equals(
+                                "metadata/model_settings.config")) {
+                            parsed.modelSettingsText = text;
+                            parsed.modelSettingsTooLarge =
+                                    captureOverflow;
+                        } else if (norm.equals(
+                                "metadata/slice_info.config")) {
+                            parsed.sliceInfoText = text;
+                        } else {
+                            parsed.contentTypesName = entry.name;
+                            parsed.contentTypesText = text;
+                        }
+                    }
                 }
-                Entry entry = new Entry();
-                entry.name = ze.getName();
-                entry.bytes = entryOut.toByteArray();
-                entry.time = ze.getTime();
-                parsed.entries.put(entry.name, entry);
+            } finally {
+                zip.close();
             }
-            zip.close();
+        } catch (OutOfMemoryError e) {
+            parsed.error = tooBigMessage();
+            return parsed;
         } catch (IOException | RuntimeException e) {
             parsed.error = "Archive 3MF invalide ou corrompue ("
                     + message(e) + ").";
@@ -360,50 +633,116 @@ final class ThreeMfConverter {
                     + " (aucun fichier dedans).";
             return parsed;
         }
-        boolean hasModel = false;
-        for (Entry entry : parsed.entries.values()) {
-            String norm = normalizePath(entry.name);
-            if (norm.endsWith(".model")) {
-                hasModel = true;
-            }
-            if (norm.equals("metadata/project_settings.config")) {
-                parsed.settingsEntryName = entry.name;
-                try {
-                    Object json = MiniJson.parse(new String(entry.bytes,
-                            StandardCharsets.UTF_8));
-                    if (json instanceof Map) {
-                        @SuppressWarnings("unchecked")
-                        Map<String, Object> map = (Map<String, Object>) json;
-                        parsed.settings = map;
-                    } else {
-                        parsed.settingsUnreadable = true;
-                    }
-                } catch (RuntimeException e) {
-                    parsed.settingsUnreadable = true;
-                }
-            } else if (norm.equals("metadata/model_settings.config")) {
-                parsed.modelSettingsName = entry.name;
-                parsed.modelSettingsText = textOf(entry);
-            } else if (norm.equals("metadata/slice_info.config")) {
-                parsed.sliceInfoText = textOf(entry);
-            } else if (norm.equals("[content_types].xml")) {
-                parsed.contentTypesName = entry.name;
-                parsed.contentTypesText = textOf(entry);
-            }
-        }
         if (!hasModel) {
             parsed.error = "Ce fichier ne ressemble pas à un 3MF"
                     + " (aucun modèle 3D trouvé).";
             return parsed;
         }
         parsed.filaments = extractFilaments(parsed.settings);
-        scanGeometry(parsed);
+        finishGeometry(parsed);
         return parsed;
     }
 
-    private static String textOf(Entry entry) {
-        int len = Math.min(entry.bytes.length, MAX_SCAN_BYTES);
-        return new String(entry.bytes, 0, len, StandardCharsets.UTF_8);
+    /**
+     * Scan d'un .model par morceaux : le texte est découpé aux '>'
+     * pour ne jamais couper une balise vertex/item en deux, et le
+     * morceau incomplet (borné) est gardé pour le tampon suivant.
+     */
+    private static final class GeometryScanner {
+        private final Parsed parsed;
+        private final boolean vertices;
+        private final boolean mainModel;
+        private final StringBuilder pending = new StringBuilder();
+
+        GeometryScanner(Parsed parsed, String norm) {
+            this.parsed = parsed;
+            this.vertices = norm.startsWith("3d/");
+            this.mainModel = norm.equals("3d/3dmodel.model")
+                    || (norm.startsWith("3d/")
+                            && norm.indexOf('/', 3) < 0);
+        }
+
+        void feed(byte[] buffer, int length) {
+            // ISO-8859-1 : 1 octet = 1 caractère, les balises ASCII
+            // restent lisibles sans charger le fichier entier.
+            pending.append(new String(buffer, 0, length,
+                    StandardCharsets.ISO_8859_1));
+            int cut = pending.lastIndexOf(">");
+            if (cut >= 0) {
+                scan(pending.substring(0, cut + 1));
+                pending.delete(0, cut + 1);
+            }
+            if (pending.length() > 1024 * 1024) {
+                // Texte sans balise énorme : on scanne et on jette,
+                // bornes/peinture restent approximatives.
+                scan(pending.toString());
+                pending.setLength(0);
+            }
+        }
+
+        void finish() {
+            if (pending.length() > 0) {
+                scan(pending.toString());
+                pending.setLength(0);
+            }
+        }
+
+        private void scan(String text) {
+            if (!parsed.hasPaint
+                    && (containsIgnoreCase(text, "paint_color")
+                            || containsIgnoreCase(text, "mmu_segmentation")
+                            || containsIgnoreCase(text, "paint_supports"))) {
+                parsed.hasPaint = true;
+            }
+            if (vertices) {
+                Matcher vm = VERTEX.matcher(text);
+                while (vm.find()) {
+                    String tag = vm.group();
+                    Double x = attrNumber(tag, "x");
+                    Double y = attrNumber(tag, "y");
+                    if (x == null || y == null) {
+                        continue;
+                    }
+                    parsed.rawMinX = Math.min(parsed.rawMinX, x);
+                    parsed.rawMaxX = Math.max(parsed.rawMaxX, x);
+                    parsed.rawMinY = Math.min(parsed.rawMinY, y);
+                    parsed.rawMaxY = Math.max(parsed.rawMaxY, y);
+                }
+            }
+            if (mainModel) {
+                Matcher im = ITEM.matcher(text);
+                while (im.find()) {
+                    String transform = attr(im.group(), "transform");
+                    if (transform == null) {
+                        parsed.translations.add(new double[] {0, 0});
+                        continue;
+                    }
+                    String[] parts = transform.trim().split("\\s+");
+                    if (parts.length != 12) {
+                        parsed.complexTransform = true;
+                        parsed.translations.add(new double[] {0, 0});
+                        continue;
+                    }
+                    try {
+                        double[] m = new double[12];
+                        for (int i = 0; i < 12; i++) {
+                            m[i] = Double.parseDouble(parts[i]);
+                        }
+                        double[] identity = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+                        for (int i = 0; i < 9; i++) {
+                            if (Math.abs(m[i] - identity[i]) > 1e-4) {
+                                parsed.complexTransform = true;
+                            }
+                        }
+                        parsed.translations.add(
+                                new double[] {m[9], m[10]});
+                    } catch (NumberFormatException e) {
+                        parsed.complexTransform = true;
+                        parsed.translations.add(new double[] {0, 0});
+                    }
+                }
+            }
+        }
     }
 
     private static List<Filament> extractFilaments(
@@ -440,85 +779,8 @@ final class ThreeMfConverter {
         return filaments;
     }
 
-    /** Bornes approximatives + détection peinture. */
-    private static void scanGeometry(Parsed parsed) {
-        double rawMinX = Double.POSITIVE_INFINITY;
-        double rawMaxX = Double.NEGATIVE_INFINITY;
-        double rawMinY = Double.POSITIVE_INFINITY;
-        double rawMaxY = Double.NEGATIVE_INFINITY;
-        List<double[]> translations = new ArrayList<>();
-        boolean complex = false;
-        boolean truncated = false;
-
-        for (Entry entry : parsed.entries.values()) {
-            String norm = normalizePath(entry.name);
-            if (!norm.endsWith(".model")) {
-                continue;
-            }
-            if (containsAsciiIgnoreCase(entry.bytes, "paint_color")
-                    || containsAsciiIgnoreCase(entry.bytes,
-                            "mmu_segmentation")
-                    || containsAsciiIgnoreCase(entry.bytes,
-                            "paint_supports")) {
-                parsed.hasPaint = true;
-            }
-            if (entry.bytes.length > MAX_SCAN_BYTES) {
-                truncated = true;
-            }
-            String text = textOf(entry);
-            if (norm.startsWith("3d/")) {
-                Matcher vm = VERTEX.matcher(text);
-                while (vm.find()) {
-                    String tag = vm.group();
-                    Double x = attrNumber(tag, "x");
-                    Double y = attrNumber(tag, "y");
-                    if (x == null || y == null) {
-                        continue;
-                    }
-                    rawMinX = Math.min(rawMinX, x);
-                    rawMaxX = Math.max(rawMaxX, x);
-                    rawMinY = Math.min(rawMinY, y);
-                    rawMaxY = Math.max(rawMaxY, y);
-                }
-            }
-            boolean mainModel = norm.equals("3d/3dmodel.model")
-                    || (norm.startsWith("3d/")
-                            && norm.indexOf('/', 3) < 0);
-            if (mainModel) {
-                Matcher im = ITEM.matcher(text);
-                while (im.find()) {
-                    String transform = attr(im.group(), "transform");
-                    if (transform == null) {
-                        translations.add(new double[] {0, 0});
-                        continue;
-                    }
-                    String[] parts = transform.trim().split("\\s+");
-                    if (parts.length != 12) {
-                        complex = true;
-                        translations.add(new double[] {0, 0});
-                        continue;
-                    }
-                    try {
-                        double[] m = new double[12];
-                        for (int i = 0; i < 12; i++) {
-                            m[i] = Double.parseDouble(parts[i]);
-                        }
-                        // Rotation/échelle non identité : on applique
-                        // quand même la translation, en le signalant.
-                        double[] identity = {1, 0, 0, 0, 1, 0, 0, 0, 1};
-                        for (int i = 0; i < 9; i++) {
-                            if (Math.abs(m[i] - identity[i]) > 1e-4) {
-                                complex = true;
-                            }
-                        }
-                        translations.add(new double[] {m[9], m[10]});
-                    } catch (NumberFormatException e) {
-                        complex = true;
-                        translations.add(new double[] {0, 0});
-                    }
-                }
-            }
-        }
+    /** Bornes approximatives depuis le scan en flux. */
+    private static void finishGeometry(Parsed parsed) {
         if (parsed.modelSettingsText != null
                 && (containsIgnoreCase(parsed.modelSettingsText,
                         "paint_color")
@@ -526,29 +788,29 @@ final class ThreeMfConverter {
                                 "mmu_segmentation"))) {
             parsed.hasPaint = true;
         }
-        if (rawMinX == Double.POSITIVE_INFINITY) {
+        if (parsed.rawMinX == Double.POSITIVE_INFINITY) {
             return;
         }
         parsed.hasVertices = true;
-        if (translations.isEmpty()) {
-            translations.add(new double[] {0, 0});
+        if (parsed.translations.isEmpty()) {
+            parsed.translations.add(new double[] {0, 0});
         }
         double minX = Double.POSITIVE_INFINITY;
         double maxX = Double.NEGATIVE_INFINITY;
         double minY = Double.POSITIVE_INFINITY;
         double maxY = Double.NEGATIVE_INFINITY;
-        for (double[] t : translations) {
-            minX = Math.min(minX, rawMinX + t[0]);
-            maxX = Math.max(maxX, rawMaxX + t[0]);
-            minY = Math.min(minY, rawMinY + t[1]);
-            maxY = Math.max(maxY, rawMaxY + t[1]);
+        for (double[] t : parsed.translations) {
+            minX = Math.min(minX, parsed.rawMinX + t[0]);
+            maxX = Math.max(maxX, parsed.rawMaxX + t[0]);
+            minY = Math.min(minY, parsed.rawMinY + t[1]);
+            maxY = Math.max(maxY, parsed.rawMaxY + t[1]);
         }
         parsed.minX = minX;
         parsed.maxX = maxX;
         parsed.minY = minY;
         parsed.maxY = maxY;
-        parsed.boundsApprox = complex || truncated
-                || translations.size() > 1;
+        parsed.boundsApprox = parsed.complexTransform
+                || parsed.translations.size() > 1;
     }
 
     // ------------------------------------------------------------------
@@ -604,7 +866,7 @@ final class ThreeMfConverter {
 
         // Gardé
         int modelFiles = 0;
-        for (Entry entry : parsed.entries.values()) {
+        for (Entry entry : parsed.entries) {
             if (normalizePath(entry.name).endsWith(".model")) {
                 modelFiles++;
             }
@@ -649,7 +911,7 @@ final class ThreeMfConverter {
             summary.adapted.add("Tour de purge (prime tower) activée"
                     + " pour le multi-couleurs");
         }
-        for (Entry entry : parsed.entries.values()) {
+        for (Entry entry : parsed.entries) {
             String norm = normalizePath(entry.name);
             if (isRemovedEntry(norm)) {
                 summary.adapted.add("Retiré : " + entry.name
@@ -1417,30 +1679,6 @@ final class ThreeMfConverter {
                         .contains(needle.toLowerCase(Locale.ROOT));
     }
 
-    private static boolean containsAsciiIgnoreCase(byte[] bytes,
-            String needle) {
-        int n = needle.length();
-        if (bytes.length < n) {
-            return false;
-        }
-        for (int i = 0; i <= bytes.length - n; i++) {
-            boolean match = true;
-            for (int j = 0; j < n; j++) {
-                char a = (char) (bytes[i + j] & 0xFF);
-                char b = needle.charAt(j);
-                if (Character.toLowerCase(a)
-                        != Character.toLowerCase(b)) {
-                    match = false;
-                    break;
-                }
-            }
-            if (match) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private static String attr(String tag, String name) {
         Matcher m = Pattern.compile("\\b" + name
                 + "\\s*=\\s*\"([^\"]*)\"", Pattern.CASE_INSENSITIVE)
@@ -1484,6 +1722,9 @@ final class ThreeMfConverter {
     }
 
     private static String message(Throwable t) {
+        if (t instanceof OutOfMemoryError) {
+            return tooBigMessage();
+        }
         String m = t.getMessage();
         return m == null || m.isEmpty()
                 ? t.getClass().getSimpleName() : m;

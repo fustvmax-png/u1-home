@@ -435,7 +435,7 @@ final class MakerWorldView extends ScrollView {
                                 + MakerWorldLogic.formatSize(file.length())
                                 + ").";
                     } else {
-                        summary = ThreeMfConverter.analyze(readAll(file));
+                        summary = ThreeMfConverter.analyze(file);
                     }
                 } catch (Exception e) {
                     error = "Lecture impossible : " + e.getMessage();
@@ -809,14 +809,13 @@ final class MakerWorldView extends ScrollView {
                 if (reconvertFirst) {
                     try {
                         ThreeMfConverter.Result result =
-                                ThreeMfConverter.convert(readAll(model),
+                                ThreeMfConverter.convert(model, model,
                                         mapping);
                         if (!result.ok) {
                             reconvertError = "Reconversion avec les "
                                     + "nouvelles têtes impossible : "
                                     + result.error;
                         } else {
-                            writeAll(model, result.data);
                             sliceSummary = result.summary;
                             sliceMapping = ColorAssignmentLogic
                                     .identityMapping(
@@ -1357,13 +1356,13 @@ final class MakerWorldView extends ScrollView {
                 File output = null;
                 ThreeMfConverter.Result result = null;
                 try {
-                    result = ThreeMfConverter.convert(readAll(source), mapping);
+                    output = new File(libraryDir(getContext()),
+                            MakerWorldLogic.convertedName(source.getName()));
+                    result = ThreeMfConverter.convert(source, output,
+                            mapping);
                     if (!result.ok) {
                         error = result.error;
-                    } else {
-                        output = new File(libraryDir(getContext()),
-                                MakerWorldLogic.convertedName(source.getName()));
-                        writeAll(output, result.data);
+                        output = null;
                     }
                 } catch (Exception e) {
                     error = "Conversion impossible : " + e.getMessage();
@@ -1978,18 +1977,6 @@ final class MakerWorldView extends ScrollView {
                 ? COLOR_ORANGE : COLOR_MUTED);
     }
 
-    private static byte[] readAll(File file) throws Exception {
-        InputStream in = new FileInputStream(file);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buffer = new byte[64 * 1024];
-        int read;
-        while ((read = in.read(buffer)) != -1) {
-            out.write(buffer, 0, read);
-        }
-        in.close();
-        return out.toByteArray();
-    }
-
     private static String readHead(File file, int maxBytes) throws Exception {
         InputStream in = new FileInputStream(file);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -2004,11 +1991,6 @@ final class MakerWorldView extends ScrollView {
         return out.toString("UTF-8");
     }
 
-    private static void writeAll(File file, byte[] data) throws Exception {
-        OutputStream out = new FileOutputStream(file);
-        out.write(data);
-        out.close();
-    }
 
     private static void writeUtf8(OutputStream out, String text)
             throws Exception {

@@ -1,7 +1,11 @@
 package fr.fabrice.multiace;
 
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -71,6 +75,7 @@ public final class MakerWorldConverterTest {
         testFileNames();
         testGcode();
         testGuardAndSpoolAndFormats();
+        testLargeStreaming();
 
         System.out.println(checks + " vérifications, " + failures
                 + " échec(s)");
@@ -590,6 +595,133 @@ public final class MakerWorldConverterTest {
         notModel.put("bonjour.txt", "salut");
         check("ZIP sans modèle refusé",
                 !ThreeMfConverter.analyze(zip(notModel)).ok);
+    }
+
+
+    /**
+     * Régression v9.9 (capture Fabrice, STITCH NO AMS 66,4 Mo, OOM
+     * allocation 94 Mo) : fixture > 70 Mo (stockée),
+     * analysée et convertie fichier -> fichier en flux. À lancer
+     * aussi sous -Xmx128m : aucun chargement complet ne doit passer.
+     */
+    private static void testLargeStreaming() throws Exception {
+        File source = File.createTempFile("u1home-gros-", ".3mf");
+        File output = File.createTempFile("u1home-gros-u1-", ".3mf");
+        try {
+            long geometryBytes;
+            ZipOutputStream zip = new ZipOutputStream(
+                    new BufferedOutputStream(new FileOutputStream(source)));
+            zip.setLevel(0); // fixture stockée : fichier > 70 Mo réel
+            zip.putNextEntry(new ZipEntry("[Content_Types].xml"));
+            zip.write(CONTENT_TYPES.getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("3D/3dmodel.model"));
+            zip.write(MAIN_MODEL.getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("3D/Objects/object_1.model"));
+            String head = "<?xml version=\"1.0\"?><model><resources>"
+                    + "<object id=\"1\"><mesh><vertices>";
+            zip.write(head.getBytes(StandardCharsets.UTF_8));
+            geometryBytes = head.length();
+            // Coordonnées pseudo-aléatoires : texte quasi
+            // incompressible, comme une vraie géométrie dense.
+            long state = 0x2545F4914F6CDD1DL;
+            StringBuilder chunk = new StringBuilder(1 << 16);
+            int vertices = 0;
+            while (geometryBytes < 78L * 1024 * 1024) {
+                chunk.setLength(0);
+                for (int i = 0; i < 2048; i++) {
+                    state = state * 6364136223846793005L
+                            + 1442695040888963407L;
+                    long a = (state >>> 16) % 100000;
+                    state = state * 6364136223846793005L
+                            + 1442695040888963407L;
+                    long b = (state >>> 16) % 100000;
+                    chunk.append("<vertex x=\"").append(a / 1000)
+                            .append('.').append(a % 1000)
+                            .append("\" y=\"").append(b / 1000)
+                            .append('.').append(b % 1000)
+                            .append("\" z=\"1.234\"/>");
+                    vertices++;
+                }
+                byte[] bytes = chunk.toString()
+                        .getBytes(StandardCharsets.UTF_8);
+                zip.write(bytes);
+                geometryBytes += bytes.length;
+            }
+            String tail = "</vertices><triangles>"
+                    + "<triangle v1=\"0\" v2=\"1\" v3=\"2\""
+                    + " paint_color=\"8\"/></triangles></mesh>"
+                    + "</object></resources><build/></model>";
+            zip.write(tail.getBytes(StandardCharsets.UTF_8));
+            geometryBytes += tail.length();
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry(
+                    "Metadata/project_settings.config"));
+            zip.write(bambuSettings().getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("Metadata/plate_1.gcode"));
+            zip.write("G1 X0\n".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.close();
+
+            check("gros fixture > 70 Mo (" + source.length() + ")",
+                    source.length() > 70L * 1024 * 1024);
+            ThreeMfConverter.Summary summary =
+                    ThreeMfConverter.analyze(source);
+            check("gros 3MF analysé en flux", summary.ok
+                    && summary.hasPaint && summary.boundsWidthMm > 0);
+            ThreeMfConverter.Result result = ThreeMfConverter.convert(
+                    source, output, null);
+            check("gros 3MF converti en flux", result.ok
+                    && result.data == null && output.length() > 0);
+            // Vérification en flux : géométrie intacte (taille),
+            // config U1, G-code embarqué retiré.
+            long outGeometry = -1;
+            boolean settingsU1 = false;
+            boolean gcodeGone = true;
+            ZipInputStream zin = new ZipInputStream(
+                    new java.io.BufferedInputStream(
+                            new FileInputStream(output)));
+            ZipEntry entry;
+            byte[] buffer = new byte[64 * 1024];
+            while ((entry = zin.getNextEntry()) != null) {
+                long size = 0;
+                ByteArrayOutputStream small = entry.getName().endsWith(
+                        "project_settings.config")
+                        ? new ByteArrayOutputStream() : null;
+                int read;
+                while ((read = zin.read(buffer)) > 0) {
+                    size += read;
+                    if (small != null) {
+                        small.write(buffer, 0, read);
+                    }
+                }
+                if (entry.getName().equals("3D/Objects/object_1.model")) {
+                    outGeometry = size;
+                }
+                if (small != null) {
+                    settingsU1 = small.toString("UTF-8")
+                            .contains("Snapmaker U1");
+                }
+                if (entry.getName().endsWith(".gcode")) {
+                    gcodeGone = false;
+                }
+            }
+            zin.close();
+            check("gros géométrie octet pour octet (taille)",
+                    outGeometry == geometryBytes);
+            check("gros config U1 + gcode retiré",
+                    settingsU1 && gcodeGone);
+            // Reconversion sur place (même fichier) en flux.
+            ThreeMfConverter.Result again = ThreeMfConverter.convert(
+                    output, output, null);
+            check("gros reconversion sur place", again.ok
+                    && output.length() > 0);
+        } finally {
+            source.delete();
+            output.delete();
+        }
     }
 
     private static void testUrls() {

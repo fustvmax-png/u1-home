@@ -1,7 +1,15 @@
 package fr.fabrice.multiace;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -77,7 +85,80 @@ final class SlicerLogic {
      * Prepare la copie embed. printer/process/filament : JSON des
      * assets orca_profiles. extruderCount 1..4.
      */
-    static EmbedResult embed(byte[] source, String printerJson,
+    private interface StreamOpener {
+        InputStream open() throws IOException;
+    }
+
+    static EmbedResult embed(final byte[] source, String printerJson,
+            String processJson, String filamentJson, Overrides overrides,
+            int extruderCount) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        EmbedResult result = embedInternal(new StreamOpener() {
+            @Override public InputStream open() {
+                return new ByteArrayInputStream(
+                        source == null ? new byte[0] : source);
+            }
+        }, out, printerJson, processJson, filamentJson, overrides,
+                extruderCount);
+        if (result.ok) {
+            result.data = out.toByteArray();
+        }
+        return result;
+    }
+
+    /**
+     * Préparation fichier -> fichier en flux : la géométrie traverse
+     * par tampons, seule la config (plafonnée) est en mémoire.
+     */
+    static EmbedResult embedFile(final File source, File destination,
+            String printerJson, String processJson, String filamentJson,
+            Overrides overrides, int extruderCount) {
+        EmbedResult result;
+        try {
+            OutputStream out = new BufferedOutputStream(
+                    new FileOutputStream(destination));
+            try {
+                result = embedInternal(new StreamOpener() {
+                    @Override public InputStream open() throws IOException {
+                        return new BufferedInputStream(
+                                new FileInputStream(source));
+                    }
+                }, out, printerJson, processJson, filamentJson, overrides,
+                        extruderCount);
+            } finally {
+                out.close();
+            }
+        } catch (OutOfMemoryError e) {
+            result = new EmbedResult();
+            result.error = tooBigMessage();
+        } catch (Throwable t) {
+            result = new EmbedResult();
+            result.error = "Préparation du tranchage impossible : "
+                    + message(t);
+        }
+        if (!result.ok && destination != null) {
+            destination.delete();
+        }
+        result.data = null;
+        return result;
+    }
+
+    private static String tooBigMessage() {
+        return "Ce modèle est trop gros pour la mémoire du téléphone. "
+                + "Essaie une version allégée du modèle, ou tranche-le "
+                + "sur un ordinateur.";
+    }
+
+    private static String message(Throwable t) {
+        if (t instanceof OutOfMemoryError) {
+            return tooBigMessage();
+        }
+        return t.getMessage() == null
+                ? t.getClass().getSimpleName() : t.getMessage();
+    }
+
+    private static EmbedResult embedInternal(StreamOpener opener,
+            OutputStream outStream, String printerJson,
             String processJson, String filamentJson, Overrides overrides,
             int extruderCount) {
         EmbedResult result = new EmbedResult();
@@ -88,37 +169,60 @@ final class SlicerLogic {
             Map<String, Object> process = jsonMap(processJson);
             Map<String, Object> filament = jsonMap(filamentJson);
 
-            // Lire les entrees du 3MF source.
-            LinkedHashMap<String, byte[]> entries = new LinkedHashMap<>();
+            // Première passe en flux : seule la config auteur
+            // (plafonnée à 8 Mo) est gardée, la géométrie est lue
+            // et jetée par tampons.
             String settingsName = null;
-            ZipInputStream zip = new ZipInputStream(
-                    new ByteArrayInputStream(source));
-            ZipEntry entry;
-            byte[] buffer = new byte[64 * 1024];
-            while ((entry = zip.getNextEntry()) != null) {
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                int read;
-                while ((read = zip.read(buffer)) > 0) {
-                    out.write(buffer, 0, read);
+            byte[] settingsBytes = null;
+            int entryCount = 0;
+            ZipInputStream zip = new ZipInputStream(opener.open());
+            try {
+                ZipEntry entry;
+                byte[] buffer = new byte[64 * 1024];
+                while ((entry = zip.getNextEntry()) != null) {
+                    if (entry.isDirectory()) {
+                        continue;
+                    }
+                    entryCount++;
+                    String name = entry.getName();
+                    String norm = name.replace('\\', '/')
+                            .toLowerCase(Locale.ROOT);
+                    boolean isSettings = norm.endsWith(
+                            "project_settings.config");
+                    ByteArrayOutputStream captured = isSettings
+                            ? new ByteArrayOutputStream() : null;
+                    boolean overflow = false;
+                    int read;
+                    while ((read = zip.read(buffer)) > 0) {
+                        if (captured != null && !overflow) {
+                            if (captured.size() + read
+                                    > 8 * 1024 * 1024) {
+                                overflow = true;
+                                captured = null;
+                            } else {
+                                captured.write(buffer, 0, read);
+                            }
+                        }
+                    }
+                    if (isSettings) {
+                        settingsName = name;
+                        settingsBytes = captured == null ? null
+                                : captured.toByteArray();
+                    }
                 }
-                String name = entry.getName();
-                entries.put(name, out.toByteArray());
-                String norm = name.replace('\\', '/').toLowerCase(Locale.ROOT);
-                if (norm.endsWith("project_settings.config")) {
-                    settingsName = name;
-                }
+            } finally {
+                zip.close();
             }
-            zip.close();
-            if (entries.isEmpty()) {
+            if (entryCount == 0) {
                 result.error = "Fichier 3MF illisible (archive vide).";
                 return result;
             }
 
             Map<String, Object> sourceSettings = null;
-            if (settingsName != null) {
+            if (settingsBytes != null) {
                 try {
-                    sourceSettings = jsonMap(new String(
-                            entries.get(settingsName), StandardCharsets.UTF_8));
+                    sourceSettings = jsonMap(new String(settingsBytes,
+                            StandardCharsets.UTF_8));
                 } catch (Exception ignored) {
                     sourceSettings = null;
                 }
@@ -242,23 +346,41 @@ final class SlicerLogic {
             config.put("snapmaker_authored_profile", "1");
 
             String settingsJson = writeJson(config);
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            ZipOutputStream zout = new ZipOutputStream(out);
+            // Deuxième passe : copie entrée par entrée en flux,
+            // seule la config est remplacée.
+            ZipOutputStream zout = new ZipOutputStream(outStream);
             boolean written = false;
-            for (Map.Entry<String, byte[]> e : entries.entrySet()) {
-                String norm = e.getKey().replace('\\', '/')
-                        .toLowerCase(Locale.ROOT);
-                if (norm.endsWith(".gcode")) {
-                    continue; // G-code embarque etranger : jamais tranche
+            java.util.Set<String> seen = new HashSet<>();
+            ZipInputStream zin = new ZipInputStream(opener.open());
+            try {
+                ZipEntry entry;
+                byte[] buffer = new byte[64 * 1024];
+                while ((entry = zin.getNextEntry()) != null) {
+                    if (entry.isDirectory()
+                            || seen.contains(entry.getName())) {
+                        continue;
+                    }
+                    String norm = entry.getName().replace('\\', '/')
+                            .toLowerCase(Locale.ROOT);
+                    if (norm.endsWith(".gcode")) {
+                        continue; // G-code embarque etranger
+                    }
+                    seen.add(entry.getName());
+                    zout.putNextEntry(new ZipEntry(entry.getName()));
+                    if (entry.getName().equals(settingsName)) {
+                        zout.write(settingsJson.getBytes(
+                                StandardCharsets.UTF_8));
+                        written = true;
+                    } else {
+                        int read;
+                        while ((read = zin.read(buffer)) > 0) {
+                            zout.write(buffer, 0, read);
+                        }
+                    }
+                    zout.closeEntry();
                 }
-                byte[] bytes = e.getValue();
-                if (e.getKey().equals(settingsName)) {
-                    bytes = settingsJson.getBytes(StandardCharsets.UTF_8);
-                    written = true;
-                }
-                zout.putNextEntry(new ZipEntry(e.getKey()));
-                zout.write(bytes);
-                zout.closeEntry();
+            } finally {
+                zin.close();
             }
             if (!written) {
                 zout.putNextEntry(new ZipEntry(
@@ -266,16 +388,17 @@ final class SlicerLogic {
                 zout.write(settingsJson.getBytes(StandardCharsets.UTF_8));
                 zout.closeEntry();
             }
-            zout.close();
+            zout.finish();
+            zout.flush();
             result.ok = true;
-            result.data = out.toByteArray();
             result.config = config;
             return result;
         } catch (Throwable t) {
             result.ok = false;
-            result.error = "Preparation du tranchage impossible : "
-                    + (t.getMessage() == null
-                            ? t.getClass().getSimpleName() : t.getMessage());
+            result.error = t instanceof OutOfMemoryError
+                    ? tooBigMessage()
+                    : "Préparation du tranchage impossible : "
+                            + message(t);
             return result;
         }
     }

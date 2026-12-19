@@ -8,11 +8,13 @@ Elle ne contient l'adresse d'aucune imprimante : chacun configure la sienne au p
 
 ## Télécharger
 
-La version **9.8** est disponible dans les Releases GitHub :
+La version **9.9** est disponible dans les Releases GitHub :
 
-https://github.com/fustvmax-png/u1-home/releases/tag/v9.8
+https://github.com/fustvmax-png/u1-home/releases/tag/v9.9
 
-Télécharge le fichier `U1Home98.apk` dans les Assets de la release.
+Télécharge le fichier `U1Home99.apk` dans les Assets de la release.
+
+**Nouveau 9.9** : les gros modèles MakerWorld (plus de 60 Mo) sont convertis et préparés au tranchage en flux, sans charger la géométrie en mémoire (correction du plantage mémoire sur les gros 3MF).
 
 **Navigation** : Accueil / Fichiers / MultiACE / **Trancher** (MakerWorld → U1 en accès direct) / Plus. La caméra reste sur l'Accueil (WebRTC, plein écran et photo au toucher de la carte).
 
@@ -20,7 +22,7 @@ Télécharge le fichier `U1Home98.apk` dans les Assets de la release.
 
 ## Installation
 
-1. Ouvre le fichier `U1Home98.apk` sur ton téléphone.
+1. Ouvre le fichier `U1Home99.apk` sur ton téléphone.
 2. Android demandera d'autoriser l'installation depuis cette source (l'application ne vient pas du Play Store) : accepte.
 3. Ouvre U1 Home.
 4. Entre l'adresse IP de **ta** Snapmaker U1, puis touche « Tester et enregistrer ».
@@ -49,7 +51,7 @@ Merci à [@pick-fly](https://github.com/pick-fly) qui participe aux amélioratio
 
 Le moteur de tranchage intégré est le moteur Snapmaker Orca porté en Android par le projet libre « Your One Slicer for Android », sous licence **GNU AGPL-3.0**. Voir `LICENSE` et `SOURCES-AGPL.txt` pour le texte complet et les adresses des sources correspondantes au tag exact utilisé.
 
-Ce dépôt contient les sources texte de U1 Home 9.8 (code Java, tests, profils, manifeste, script de construction). Les images binaires (`res/`) et la bibliothèque native du slicer (`jniLibs/`, binaire non modifié de la release v5.0.15 de Your One Slicer) ne sont pas dans ce dépôt : le connecteur utilisé pour la première publication n'accepte que des fichiers texte UTF-8. L'APK publié contient tout.
+Ce dépôt contient les sources texte de U1 Home 9.9 (code Java, tests, profils, manifeste, script de construction). Les images binaires (`res/`) et la bibliothèque native du slicer (`jniLibs/`, binaire non modifié de la release v5.0.15 de Your One Slicer) ne sont pas dans ce dépôt : le connecteur utilisé pour la première publication n'accepte que des fichiers texte UTF-8. L'APK publié contient tout.
 
 ## Construire
 

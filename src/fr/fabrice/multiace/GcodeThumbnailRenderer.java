@@ -82,7 +82,7 @@ final class GcodeThumbnailRenderer {
             if (big == null && model3mf != null && model3mf.isFile()
                     && model3mf.length() <= 150L * 1024 * 1024) {
                 byte[] plate = GcodeThumbnailLogic.platePngFrom3mf(
-                        readAll(model3mf));
+                        model3mf);
                 if (plate != null) {
                     big = squareFromPng(plate, 300);
                 }
@@ -305,15 +305,4 @@ final class GcodeThumbnailRenderer {
         return new String(buffer, 0, total, "UTF-8");
     }
 
-    private static byte[] readAll(File file) throws Exception {
-        java.io.InputStream in = new FileInputStream(file);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buffer = new byte[65536];
-        int read;
-        while ((read = in.read(buffer)) > 0) {
-            out.write(buffer, 0, read);
-        }
-        in.close();
-        return out.toByteArray();
-    }
 }

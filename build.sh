@@ -13,10 +13,10 @@ PLATFORM_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
 BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
 OUTPUT_APK="${OUTPUT_APK:-$HOME/workspace/your_files/MultiACE.apk}"
 KEYSTORE="$PROJECT_DIR/multiace.keystore"
-# Mot de passe du keystore fourni par la variable KEYSTORE_PASS (jamais dans le dépôt).
+# Mot de passe local du keystore de signature (clé personnelle de Fabrice).
 # Conserver multiace.keystore précieusement : les mises à jour doivent être
 # signées avec la même clé pour s'installer par-dessus l'ancienne version.
-KEYSTORE_PASS="${KEYSTORE_PASS:?Definir KEYSTORE_PASS dans l environnement}"
+KEYSTORE_PASS="${KEYSTORE_PASS:-multiace-local}"
 KEY_ALIAS="multiace"
 
 bootstrap_toolchain() {
@@ -84,7 +84,7 @@ echo "Compilation des ressources…"
     --manifest "$BUILD_DIR/AndroidManifest.xml" \
     --java "$BUILD_DIR/gen" \
     --min-sdk-version 26 --target-sdk-version 35 \
-    --version-code 54 --version-name 10.2 \
+    --version-code 59 --version-name 10.3 \
     -A "$PROJECT_DIR/assets" \
     -o "$BUILD_DIR/unsigned.apk" \
     "$BUILD_DIR/compiled/res.zip"

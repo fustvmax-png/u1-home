@@ -252,6 +252,35 @@ final class GcodeThumbnailLogic {
     }
 
     /** En flux : seul le PNG plateau (plafonné) entre en mémoire. */
+    static byte[] platePngFrom3mf(File file, int plateIndex) {
+        if (file == null || !file.isFile()) {
+            return null;
+        }
+        if (plateIndex >= 0) {
+            byte[] exact = platePngsFrom3mf(file).get(plateIndex);
+            if (exact != null) {
+                return exact;
+            }
+            // Plateau choisi sans miniature : ne jamais retomber
+            // sur le plateau 1, le rendu G-code prendra le relais.
+            return null;
+        }
+        return platePngFrom3mf(file);
+    }
+
+    /** Plateau encodé dans un nom ...-plateau4.gcode, ou -1. */
+    static int plateIndexFromGcodeName(String name) {
+        if (name == null) {
+            return -1;
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("(?i)-plateau(\\d+)\\.gcode$")
+                .matcher(name);
+        return matcher.find()
+                ? Math.max(0, Integer.parseInt(matcher.group(1)) - 1)
+                : -1;
+    }
+
     static byte[] platePngFrom3mf(File file) {
         if (file == null || !file.isFile()) {
             return null;

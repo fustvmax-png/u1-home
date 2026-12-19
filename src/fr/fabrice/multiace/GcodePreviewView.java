@@ -40,6 +40,8 @@ final class GcodePreviewView extends View {
     /** Couleurs des bobines sélectionnées, par outil (v10.2). */
     private int[] toolColorOverrides;
     private int[] prefixCounts = new int[0];
+    private float frameOffsetX;
+    private float frameOffsetY;
     private int layerIndex;
 
     private float lastTouchX;
@@ -185,11 +187,14 @@ final class GcodePreviewView extends View {
         if (toolColorOverrides != null && tool >= 0
                 && tool < toolColorOverrides.length
                 && toolColorOverrides[tool] >= 0) {
-            return 0xFF000000 | toolColorOverrides[tool];
+            return 0xFF000000 | GcodePreviewLogic.visibleRgb(
+                    toolColorOverrides[tool]);
         }
         if (preview != null && tool < preview.filamentColors.size()) {
             try {
-                return Color.parseColor(preview.filamentColors.get(tool));
+                return 0xFF000000 | GcodePreviewLogic.visibleRgb(
+                        Color.parseColor(
+                                preview.filamentColors.get(tool)));
             } catch (Exception ignored) {
                 // Couleur illisible : palette de repli.
             }
@@ -197,38 +202,73 @@ final class GcodePreviewView extends View {
         return FALLBACK[Math.abs(tool) % FALLBACK.length];
     }
 
-    /** Échelle px/mm pour faire tenir plateau + hauteur. */
+    /**
+     * Cadre les bornes réelles (pièces + tour de purge), pas
+     * seulement le plateau entier : sinon un plateau décentré
+     * paraît minuscule et la tour semble décalée au bord.
+     */
     private float fitScale(float size) {
-        double height = preview == null ? 0 : preview.maxZ;
-        double minX = Double.MAX_VALUE;
-        double maxX = -Double.MAX_VALUE;
-        double minY = Double.MAX_VALUE;
-        double maxY = -Double.MAX_VALUE;
+        frameOffsetX = 0;
+        frameOffsetY = 0;
         double plate = GcodePreviewLogic.PLATE_MM;
-        double[][] corners = {
+        double height = preview == null ? 0 : preview.maxZ;
+        double[][] plateCorners = {
                 {0, 0, 0}, {plate, 0, 0}, {plate, plate, 0},
                 {0, plate, 0}, {0, 0, height}, {plate, 0, height},
                 {plate, plate, height}, {0, plate, height}};
-        for (double[] corner : corners) {
-            camera.project(corner[0], corner[1], corner[2], projA);
-            minX = Math.min(minX, projA[0]);
-            maxX = Math.max(maxX, projA[0]);
-            minY = Math.min(minY, projA[1]);
-            maxY = Math.max(maxY, projA[1]);
+        double[] plateBounds = projectedBounds(plateCorners);
+        double plateExtent = Math.max(plateBounds[2] - plateBounds[0],
+                plateBounds[3] - plateBounds[1]);
+        if (preview == null || !preview.ok
+                || preview.minX == Double.MAX_VALUE) {
+            return plateExtent <= 0 ? 1f
+                    : (float) (size * 0.92 / plateExtent * camera.zoom);
         }
-        double extent = Math.max(maxX - minX, maxY - minY);
-        if (extent <= 0) {
+        double pad = 8.0;
+        double x0 = Math.max(0, preview.minX - pad);
+        double x1 = Math.min(plate, preview.maxX + pad);
+        double y0 = Math.max(0, preview.minY - pad);
+        double y1 = Math.min(plate, preview.maxY + pad);
+        double[][] corners = {
+                {x0, y0, 0}, {x1, y0, 0}, {x1, y1, 0}, {x0, y1, 0},
+                {x0, y0, height}, {x1, y0, height},
+                {x1, y1, height}, {x0, y1, height}};
+        double[] bounds = projectedBounds(corners);
+        double extent = Math.max(bounds[2] - bounds[0],
+                bounds[3] - bounds[1]);
+        if (extent <= 0 || plateExtent <= 0) {
             return 1f;
         }
-        return (float) (size * 0.92 / extent * camera.zoom);
+        double boundsScale = size * 0.92 / extent;
+        double plateScale = size * 0.92 / plateExtent;
+        double scale = Math.min(boundsScale, plateScale * 1.9)
+                * camera.zoom;
+        frameOffsetX = (float) (-(bounds[0] + bounds[2]) / 2.0
+                * scale);
+        frameOffsetY = (float) (-(bounds[1] + bounds[3]) / 2.0
+                * scale);
+        return (float) scale;
+    }
+
+    private double[] projectedBounds(double[][] corners) {
+        double[] bounds = {Double.MAX_VALUE, Double.MAX_VALUE,
+                -Double.MAX_VALUE, -Double.MAX_VALUE};
+        for (double[] corner : corners) {
+            camera.project(corner[0], corner[1], corner[2], projA);
+            bounds[0] = Math.min(bounds[0], projA[0]);
+            bounds[1] = Math.min(bounds[1], projA[1]);
+            bounds[2] = Math.max(bounds[2], projA[0]);
+            bounds[3] = Math.max(bounds[3], projA[1]);
+        }
+        return bounds;
     }
 
     private float screenX(double[] proj, float center, float scale) {
-        return center + (float) proj[0] * scale;
+        return center + frameOffsetX + (float) proj[0] * scale;
     }
 
     private float screenY(double[] proj, float center, float scale) {
-        return center + (float) proj[1] * scale;
+        return center + frameOffsetY + (float) proj[1] * scale;
     }
 
     @Override
@@ -307,15 +347,24 @@ final class GcodePreviewView extends View {
         for (int li = 0; li <= upTo; li++) {
             GcodePreviewLogic.Layer layer = preview.layers.get(li);
             boolean current = li == upTo;
-            int step = current ? 1 : stride;
-            paint.setStrokeWidth(current ? 2.2f : 1.4f);
+            paint.setStrokeWidth(current ? 2.6f : 1.9f);
             int lastTool = -1;
-            for (int i = 0; i < layer.count; i += step) {
+            int[] seenByTool = new int[8];
+            int previousTool = -1;
+            for (int i = 0; i < layer.count; i++) {
                 int tool = layer.tools[i];
+                int seen = tool >= 0 && tool < seenByTool.length
+                        ? seenByTool[tool]++ : 0;
+                boolean runStart = tool != previousTool;
+                previousTool = tool;
+                if (!current && stride > 1 && seen % stride != 0
+                        && !runStart) {
+                    continue;
+                }
                 if (tool != lastTool) {
                     int color = toolColor(tool);
                     paint.setColor(current ? color
-                            : Color.argb(70, Color.red(color),
+                            : Color.argb(165, Color.red(color),
                                     Color.green(color),
                                     Color.blue(color)));
                     lastTool = tool;

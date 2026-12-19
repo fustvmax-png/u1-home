@@ -173,6 +173,50 @@ final class PlannedSpoolLoader {
         }
     }
 
+    /** Première bobine par tête seulement (mode virtuel). */
+    static List<ColorAssignmentLogic.PlannedSpool> initialPlan(
+            ColorAssignmentLogic.PlannedSpool[] planned) {
+        List<ColorAssignmentLogic.PlannedSpool> plan =
+                new ArrayList<>();
+        boolean[] headSeen = new boolean[4];
+        if (planned != null) {
+            for (ColorAssignmentLogic.PlannedSpool spool : planned) {
+                if (spool != null && spool.targetHead >= 0
+                        && spool.targetHead < 4
+                        && !headSeen[spool.targetHead]) {
+                    headSeen[spool.targetHead] = true;
+                    plan.add(spool);
+                }
+            }
+        }
+        return plan;
+    }
+
+    private static Result loadInitial(String serverUrl,
+            ColorAssignmentLogic.PlannedSpool[] planned,
+            Progress progress) {
+        Result result = new Result();
+        String origin = ServerConfig.originOf(serverUrl);
+        try {
+            for (ColorAssignmentLogic.PlannedSpool spool
+                    : initialPlan(planned)) {
+                String error = loadOne(origin, spool, progress, result);
+                if (error != null) {
+                    result.error = error;
+                    return result;
+                }
+            }
+            result.ok = true;
+            return result;
+        } catch (Exception e) {
+            result.error = I18n.t("Chargement automatique des bobines ")
+                    + I18n.t("impossible : impression non lancée. ")
+                    + MoonrakerUpload.stripAddresses(
+                            String.valueOf(e.getMessage()));
+            return result;
+        }
+    }
+
     /**
      * Préparation complète avant lancement, selon le matériel :
      * ACE détecté = décharge/charge automatique des bobines
@@ -200,6 +244,13 @@ final class PlannedSpoolLoader {
         }
         AceStateParser.State aceState = fetchAceState(origin);
         if (ColorAssignmentLogic.hasAce(aceState)) {
+            // G-code multi-couleurs virtuel : seule la première
+            // bobine de chaque tête est chargée avant départ,
+            // les échanges suivants sont dans le G-code
+            // (ACE_UNLOAD_HEAD / ACE_LOAD_HEAD).
+            if (wantedHeads != null && wantedHeads.length > 4) {
+                return loadInitial(origin, planned, progress);
+            }
             return loadAll(origin, planned, progress);
         }
         // Sans ACE : pas de chargement automatique possible.
@@ -459,7 +510,7 @@ final class PlannedSpoolLoader {
         connection.setReadTimeout(8000);
         connection.setUseCaches(false);
         connection.setRequestProperty("Cache-Control", "no-cache");
-        connection.setRequestProperty("User-Agent", "U1Home-Android/10.2");
+        connection.setRequestProperty("User-Agent", "U1Home-Android/10.3");
         try {
             int code = connection.getResponseCode();
             if (code < 200 || code >= 300) {
@@ -481,7 +532,7 @@ final class PlannedSpoolLoader {
         connection.setReadTimeout(300000);
         connection.setRequestMethod("POST");
         connection.setDoOutput(true);
-        connection.setRequestProperty("User-Agent", "U1Home-Android/10.2");
+        connection.setRequestProperty("User-Agent", "U1Home-Android/10.3");
         try {
             OutputStream out = connection.getOutputStream();
             out.write(new byte[0]);

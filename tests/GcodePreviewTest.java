@@ -17,6 +17,9 @@ public final class GcodePreviewTest {
         testEmpty();
         testTowerLayers();
         testCamera();
+        testMultiObjectToolsSampling();
+        testVisibleDark();
+        testMacroAndUsedTools();
         System.out.println("GcodePreviewTest: " + checks
                 + " verifications, " + failures + " echec(s)");
         if (failures > 0) {
@@ -191,6 +194,71 @@ public final class GcodePreviewTest {
         double far = out[2];
         cam.project(135, 0, 0, out);
         check(far > out[2], "profondeur triable");
+    }
+
+    private static void testMultiObjectToolsSampling()
+            throws Exception {
+        // Iron Man plateau 4 : objets T0 et T3 alternés, tour à
+        // l'écart. L'échantillonnage ne doit perdre aucun outil.
+        StringBuilder g = new StringBuilder();
+        g.append("; filament_colour = #FFFFFF\n");
+        g.append("; filament_colour = #FFFFFF;#FFFFFF;#FFFFFF;#FFF100\n");
+        g.append("M83\n;LAYER_CHANGE\n");
+        for (int i = 0; i < 400; i++) {
+            int tool = i % 2 == 0 ? 0 : 3;
+            int x = tool == 0 ? 30 + (i % 40) : 150 + (i % 40);
+            g.append("T").append(tool).append("\n");
+            g.append("G1 X").append(x).append(" Y60\n");
+            g.append("G1 X").append(x + 5).append(" Y65 E0.2\n");
+        }
+        g.append("T3\nG1 X235 Y220\nG1 X245 Y230 E0.5\n");
+        GcodePreviewLogic.Preview p = GcodePreviewLogic.parse(
+                new ByteArrayInputStream(g.toString().getBytes(
+                        StandardCharsets.UTF_8)), 40);
+        int t0 = 0;
+        int t3 = 0;
+        for (GcodePreviewLogic.Layer layer : p.layers) {
+            for (int i = 0; i < layer.count; i++) {
+                if (layer.tools[i] == 0) t0++;
+                if (layer.tools[i] == 3) t3++;
+            }
+        }
+        check(p.filamentColors.size() == 4,
+                "palette complete finale: " + p.filamentColors);
+        check(t0 > 5 && t3 > 5,
+                "T0 et T3 conserves apres echantillonnage: "
+                        + t0 + "/" + t3);
+        check(p.minX <= 30 && p.maxX >= 245 && p.maxY >= 230,
+                "bornes objets + tour: " + p.minX + ".." + p.maxX);
+    }
+
+    private static void testVisibleDark() {
+        int black = GcodePreviewLogic.visibleRgb(0x1A1A1A);
+        check(((black >> 16) & 0xFF) > 70,
+                "noir rendu visible: " + Integer.toHexString(black));
+        check(GcodePreviewLogic.visibleRgb(0xD3B7A7) == 0xD3B7A7,
+                "beige inchange");
+        check(GcodePreviewLogic.visibleRgb(0xFF0000) == 0xFF0000,
+                "rouge inchange");
+    }
+
+
+    private static void testMacroAndUsedTools() throws Exception {
+        // G-code importé quelconque : outil en macro EXTRUDER= et
+        // quantités filament used, aucune couleur masquée.
+        String g = "; filament_colour = #FF0000;#FFFFFF;#FFF100\n"
+                + "; filament used [g] = 10.0, 2.0, 5.0\n"
+                + "M83\n;LAYER_CHANGE\n"
+                + "SM_PRINT_AUTO_FEED EXTRUDER=2\n"
+                + "G1 X10 Y10\nG1 X20 Y20 E0.2\n";
+        GcodePreviewLogic.Preview p = GcodePreviewLogic.parse(
+                new ByteArrayInputStream(g.getBytes(
+                        StandardCharsets.UTF_8)), 100);
+        check(p.toolsUsed[0] && p.toolsUsed[1] && p.toolsUsed[2],
+                "outils macro + filament used tous vus");
+        check(!p.layers.isEmpty()
+                && p.layers.get(0).tools[0] == 2,
+                "extrusion attribuee a EXTRUDER=2");
     }
 
     private static void check(boolean condition, String label) {

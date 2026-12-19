@@ -43,6 +43,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -100,8 +101,30 @@ final class MakerWorldView extends ScrollView {
     private final String[] declaredMaterials = {"", "", "", ""};
     private File selected;
     private ThreeMfConverter.Summary selectedSummary;
+    private int loadingPercent = -1;
+    private boolean detailedReady = true;
+    private TextView loadingText;
+
+    /** Cache résumé+miniatures par fichier (clé chemin+taille+date). */
+    private static final class CachedAnalysis {
+        ThreeMfConverter.Summary summary;
+        Bitmap projectThumbnail;
+        final Map<Integer, Bitmap> plateThumbnails = new HashMap<>();
+    }
+    private static final Map<String, CachedAnalysis> ANALYSIS_CACHE =
+            new LinkedHashMap<String, CachedAnalysis>(8, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(
+                        Map.Entry<String, CachedAnalysis> eldest) {
+                    return size() > 4;
+                }
+            };
+    private static String cacheKey(File file) {
+        return file.getAbsolutePath() + "|" + file.length() + "|"
+                + file.lastModified();
+    }
     private MakerWorldLogic.GcodeSummary selectedGcode;
     private int[] filamentToHead;
+    private int[] gcodeBaselineHeads;
     /** Bobines ACE choisies sans chargement (préparation, v10.2). */
     private ColorAssignmentLogic.PlannedSpool[] plannedModelSpools;
     private ColorAssignmentLogic.PlannedSpool[] plannedGcodeSpools;
@@ -125,7 +148,13 @@ final class MakerWorldView extends ScrollView {
             new HashMap<>();
     /** Plateau choisi : -1 = tous, sinon index 0-based. */
     private int selectedPlate = 0;
+    private final Map<Integer, double[]> placementOffsets =
+            new HashMap<>();
+    private boolean placementDirty;
+    private String placementSelectedName = "";
     private String recoloredThumbnailKey = "";
+    private final Map<String, int[]> inferredPaletteCache =
+            new HashMap<>();
     private String lastUploadDiagnostic = "";
     private ProgressBar uploadProgressBar;
     private TextView uploadProgressText;
@@ -419,8 +448,12 @@ final class MakerWorldView extends ScrollView {
         selectedProjectThumbnail = null;
         plateThumbnails.clear();
         selectedPlate = 0;
+        placementOffsets.clear();
+        placementDirty = false;
+        placementSelectedName = "";
         recoloredThumbnailCache = null;
         recoloredThumbnailKey = "";
+        inferredPaletteCache.clear();
         previewPlaying = false;
         filamentToHead = null;
         plannedModelSpools = null;
@@ -429,9 +462,39 @@ final class MakerWorldView extends ScrollView {
         gcodeUsedSlots = null;
         previewLayerIndex = -1;
         sliceOverrides = null;
+        loadingPercent = 0;
+        detailedReady = false;
+        // Cache : rouvrir le même fichier (inchangé) est instantané,
+        // sans rescanner géométrie ni miniatures.
+        String lowerName = file.getName().toLowerCase(Locale.ROOT);
+        if (!lowerName.endsWith(".gcode") && !lowerName.endsWith(".stl")) {
+            CachedAnalysis cached;
+            synchronized (ANALYSIS_CACHE) {
+                cached = ANALYSIS_CACHE.get(cacheKey(file));
+            }
+            if (cached != null) {
+                selectedSummary = cached.summary;
+                selectedProjectThumbnail = cached.projectThumbnail;
+                plateThumbnails.clear();
+                plateThumbnails.putAll(cached.plateThumbnails);
+                if (cached.summary != null && cached.summary.ok) {
+                    filamentToHead = defaultMapping(cached.summary);
+                    plannedModelSpools = plannedForCount(
+                            pendingPlannedTransfer,
+                            cached.summary.filaments.size(), false);
+                }
+                pendingPlannedTransfer = null;
+                loadingPercent = -1;
+                detailedReady = true;
+                refreshLibrary(null);
+                renderDetail();
+                setStatus("");
+                return;
+            }
+        }
         refreshLibrary(null);
         renderDetail();
-        setStatus(I18n.t("Lecture de ") + file.getName() + "…");
+        setStatus(I18n.t("Lecture de ") + file.getName() + "… 0 %");
         busy = true;
         network.execute(new Runnable() {
             @Override public void run() {
@@ -465,9 +528,13 @@ final class MakerWorldView extends ScrollView {
                             // G-code s'il n'en a pas encore (ex.
                             // fichier tranché avant la 9.3), pour
                             // l'écran U1 et l'onglet Fichiers.
+                            int namedPlate = GcodeThumbnailLogic
+                                    .plateIndexFromGcodeName(
+                                            file.getName());
                             thumbnail = GcodeThumbnailRenderer
                                     .ensureThumbnail(file, null,
-                                            preview);
+                                            preview, namedPlate,
+                                            namedPlate >= 0);
                         }
                     } else if (name.endsWith(".stl")) {
                         summary = stlSummary();
@@ -477,25 +544,104 @@ final class MakerWorldView extends ScrollView {
                                 + MakerWorldLogic.formatSize(file.length())
                                 + ").";
                     } else {
-                        summary = ThreeMfConverter.analyze(file);
-                        // Image du projet : miniature plateau
-                        // du 3MF source, décodée bornée.
-                        byte[] platePng = GcodeThumbnailLogic
-                                .platePngFrom3mf(file);
-                        if (platePng != null) {
-                            projectThumbnail = decodeBounded(
-                                    platePng, 600);
+                        // Chemin rapide d'abord (anciennes versions) :
+                        // configs + miniatures seulement, géométrie
+                        // lourde non décompressée, affichage immédiat.
+                        // Analyse couleurs/plateaux complète ensuite,
+                        // en arrière-plan, seulement si nécessaire.
+                        ThreeMfConverter.Analysis fast =
+                                ThreeMfConverter.analyzeFast(file);
+                        if (fast.summary != null && fast.summary.ok) {
+                            final ThreeMfConverter.Summary fastSummary =
+                                    fast.summary;
+                            final Map<Integer, Bitmap> fastThumbs =
+                                    new HashMap<>();
+                            for (Map.Entry<Integer, byte[]> e
+                                    : fast.platePngs.entrySet()) {
+                                Bitmap b = decodeBounded(
+                                        e.getValue(), 400);
+                                if (b != null) {
+                                    fastThumbs.put(e.getKey(), b);
+                                }
+                            }
+                            byte[] fp = fast.platePngs.get(0);
+                            if (fp == null
+                                    && !fast.platePngs.isEmpty()) {
+                                fp = fast.platePngs.values()
+                                        .iterator().next();
+                            }
+                            final Bitmap fastProject = fp == null
+                                    ? null : decodeBounded(fp, 600);
+                            mainHandler.post(new Runnable() {
+                                @Override public void run() {
+                                    if (selected == null
+                                            || !file.getAbsolutePath()
+                                                    .equals(selected
+                                                            .getAbsolutePath())
+                                            || detailedReady) {
+                                        return;
+                                    }
+                                    selectedSummary = fastSummary;
+                                    selectedProjectThumbnail =
+                                            fastProject;
+                                    plateThumbnails.clear();
+                                    plateThumbnails.putAll(fastThumbs);
+                                    filamentToHead =
+                                            defaultMapping(fastSummary);
+                                    renderDetail();
+                                }
+                            });
                         }
+                        // Une seule passe ZIP : résumé + miniatures
+                        // plateaux, progression % en arrière-plan
+                        // (avant : 3 décompressions complètes).
+                        ThreeMfConverter.Analysis analysis =
+                                ThreeMfConverter.analyzeDetailed(file,
+                                new ThreeMfConverter.ProgressListener() {
+                                    @Override public void onProgress(
+                                            final int percent) {
+                                        mainHandler.post(new Runnable() {
+                                            @Override public void run() {
+                                                if (selected == null
+                                                        || !file.getAbsolutePath()
+                                                                .equals(selected
+                                                                        .getAbsolutePath())) {
+                                                    return;
+                                                }
+                                                loadingPercent = percent;
+                                                setStatus(I18n.t("Lecture de ")
+                                                        + file.getName()
+                                                        + "… " + percent
+                                                        + " %");
+                                                if (loadingText != null) {
+                                                    loadingText.setText(
+                                                            I18n.t("Lecture du fichier…")
+                                                                    + " " + percent
+                                                                    + " %");
+                                                }
+                                            }
+                                        });
+                                    }
+                                });
+                        summary = analysis.summary;
                         for (Map.Entry<Integer, byte[]> entry
-                                : GcodeThumbnailLogic
-                                        .platePngsFrom3mf(file)
-                                        .entrySet()) {
+                                : analysis.platePngs.entrySet()) {
                             Bitmap plateThumb = decodeBounded(
                                     entry.getValue(), 400);
                             if (plateThumb != null) {
                                 loadedPlateThumbs.put(
                                         entry.getKey(), plateThumb);
                             }
+                        }
+                        byte[] platePng = analysis.platePngs.get(0);
+                        if (platePng == null
+                                && !analysis.platePngs.isEmpty()) {
+                            platePng = analysis.platePngs.values()
+                                    .iterator().next();
+                        }
+                        if (platePng != null) {
+                            projectThumbnail = decodeBounded(
+                                    platePng, 600);
                         }
                     }
                 } catch (Exception e) {
@@ -522,6 +668,19 @@ final class MakerWorldView extends ScrollView {
                                 resultProjectThumbnail;
                         plateThumbnails.clear();
                         plateThumbnails.putAll(loadedPlateThumbs);
+                        loadingPercent = -1;
+                        detailedReady = true;
+                        if (resultSummary != null && resultSummary.ok) {
+                            CachedAnalysis cached = new CachedAnalysis();
+                            cached.summary = resultSummary;
+                            cached.projectThumbnail =
+                                    resultProjectThumbnail;
+                            cached.plateThumbnails.putAll(
+                                    loadedPlateThumbs);
+                            synchronized (ANALYSIS_CACHE) {
+                                ANALYSIS_CACHE.put(cacheKey(file), cached);
+                            }
+                        }
                         if (resultSummary != null && resultSummary.ok) {
                             filamentToHead = defaultMapping(resultSummary);
                             plannedModelSpools = plannedForCount(
@@ -551,27 +710,28 @@ final class MakerWorldView extends ScrollView {
         });
     }
 
-    /** Mapping par défaut : tête i pour la couleur i, fusion au plus proche au-delà de 4. */
+    /** Têtes par défaut, comptées par plateau choisi. */
     private int[] defaultMapping(ThreeMfConverter.Summary summary) {
-        int count = summary.filaments.size();
-        int[] mapping = new int[count];
-        for (int i = 0; i < count; i++) {
-            if (i < 4) {
-                mapping[i] = i;
-            } else {
-                List<String> colors = new ArrayList<>();
-                List<String> materials = new ArrayList<>();
-                for (int j = 0; j < 4; j++) {
-                    colors.add(summary.filaments.get(j).color);
-                    materials.add(summary.filaments.get(j).type);
-                }
-                int nearest = MakerWorldLogic.nearestSpoolIndex(
-                        summary.filaments.get(i).color,
-                        summary.filaments.get(i).type, colors, materials);
-                mapping[i] = nearest >= 0 ? nearest : 0;
+        return MultiColorLogic.defaultHeads(summary, selectedPlate);
+    }
+
+    private boolean perPlateMode(ThreeMfConverter.Summary summary) {
+        return summary != null && (summary.plates.size() > 1
+                || summary.filaments.size() > 4);
+    }
+
+    /** Au changement de plateau, têtes du plateau (bobines gardées). */
+    private void applyPlateDefaultHeads(int plateIndex) {
+        if (selectedSummary == null || filamentToHead == null) return;
+        int[] filaments = MultiColorLogic.plateFilaments(
+                selectedSummary, plateIndex);
+        for (int rank = 0; rank < filaments.length; rank++) {
+            int filament = filaments[rank];
+            if (filament < filamentToHead.length
+                    && plannedAt(false, filament) == null) {
+                filamentToHead[filament] = rank % 4;
             }
         }
-        return mapping;
     }
 
     // ----------------------------------------------------- Étapes 2 et 3
@@ -600,7 +760,10 @@ final class MakerWorldView extends ScrollView {
         fileName.setPadding(0, dp(4), 0, 0);
         step2.addView(fileName);
         if (selectedSummary == null) {
-            step2.addView(paddedMuted(I18n.t("Lecture du fichier…")));
+            loadingText = paddedMuted(I18n.t("Lecture du fichier…")
+                    + (loadingPercent >= 0
+                            ? " " + loadingPercent + " %" : ""));
+            step2.addView(loadingText);
             detailBox.addView(step2);
             return;
         }
@@ -633,6 +796,17 @@ final class MakerWorldView extends ScrollView {
 
         LinearLayout step3 = card();
         step3.addView(sectionTitle(I18n.t("3 · Trancher et imprimer")));
+        if (!detailedReady && !selected.getName()
+                .toLowerCase(Locale.ROOT).endsWith(".stl")) {
+            // Couleurs/plateaux/placement seulement quand l'analyse
+            // complète (arrière-plan, en cache) est prête.
+            loadingText = paddedMuted(I18n.t("Lecture du fichier…")
+                    + (loadingPercent >= 0
+                            ? " " + loadingPercent + " %" : ""));
+            step3.addView(loadingText);
+            detailBox.addView(step3);
+            return;
+        }
         final boolean isStl = selected.getName().toLowerCase(Locale.ROOT)
                 .endsWith(".stl");
         step3.addView(muted(alreadyConverted || isStl
@@ -644,6 +818,9 @@ final class MakerWorldView extends ScrollView {
                         + I18n.t("le fichier « -U1.3mf » ici même.")));
         if (selectedSummary.plates.size() > 1) {
             step3.addView(plateSelectorBlock());
+        }
+        if (!isStl && !selectedSummary.placements.isEmpty()) {
+            step3.addView(placementBlock());
         }
         if (!selectedSummary.filaments.isEmpty()) {
             step3.addView(modelAssignmentBlock(true));
@@ -848,6 +1025,10 @@ final class MakerWorldView extends ScrollView {
 
     /** Tranchage embarqué, en arrière-plan, avec progression. */
     private void sliceHere() {
+        if (!detailedReady) {
+            setStatus(I18n.t("Lecture du fichier…"));
+            return;
+        }
         if (selected == null || SlicerEngine.isSlicing()) {
             return;
         }
@@ -862,11 +1043,15 @@ final class MakerWorldView extends ScrollView {
         // (l'affectation géométrique vit dans le .3mf), puis
         // tranchage en identité. Jamais de températures déplacées
         // sans la géométrie.
-        final boolean reconvertFirst = converted && summary != null
+        final boolean mappingChanged = summary != null
                 && ColorAssignmentLogic.mappingChanged(
                         ColorAssignmentLogic.identityMapping(
                                 summary.filaments.size()),
                         filamentToHead);
+        final boolean perPlate = !isStl && perPlateMode(summary);
+        final boolean reconvertFirst = converted && summary != null
+                && !perPlate && (mappingChanged || placementDirty);
+        final double[][] offsets = placementOffsetsArray();
         final int[] mapping = isStl
                 ? ColorAssignmentLogic.identityMapping(1)
                 : filamentToHead == null ? null : filamentToHead.clone();
@@ -874,6 +1059,27 @@ final class MakerWorldView extends ScrollView {
         final int plateChoice = selectedPlate;
         final int plateTotal = summary == null ? 1
                 : Math.max(1, summary.plates.size());
+        final ColorAssignmentLogic.PlannedSpool[] plannedClone =
+                plannedModelSpools == null ? null
+                        : plannedModelSpools.clone();
+        if (perPlate) {
+            java.util.List<Integer> checkPlates = new ArrayList<>();
+            if (plateTotal <= 1) checkPlates.add(0);
+            else if (plateChoice < 0) {
+                for (int i = 0; i < plateTotal; i++) checkPlates.add(i);
+            } else checkPlates.add(Math.min(plateChoice, plateTotal - 1));
+            for (int plate : checkPlates) {
+                MultiColorLogic.Plan plan = MultiColorLogic.plan(
+                        summary, plate, mapping, plannedClone);
+                if (plan.virtual()
+                        && !plan.slotsWithoutSpool().isEmpty()) {
+                    setStatus(I18n.t("Plateau ") + (plate + 1)
+                            + I18n.t(" : choisis une bobine ACE ")
+                            + I18n.t("pour chaque couleur."));
+                    return;
+                }
+            }
+        }
         if (sliceHereButton != null) {
             sliceHereButton.setEnabled(false);
         }
@@ -895,7 +1101,8 @@ final class MakerWorldView extends ScrollView {
                     try {
                         ThreeMfConverter.Result result =
                                 ThreeMfConverter.convert(model, model,
-                                        mapping);
+                                        mappingChanged ? mapping : null,
+                                        offsets);
                         if (!result.ok) {
                             reconvertError = I18n.t("Reconversion avec les ")
                                     + I18n.t("nouvelles têtes impossible : ")
@@ -918,6 +1125,8 @@ final class MakerWorldView extends ScrollView {
                                                     selected
                                                             .getAbsolutePath())) {
                                         selectedSummary = synced;
+                                        placementOffsets.clear();
+                                        placementDirty = false;
                                         filamentToHead = ColorAssignmentLogic
                                                 .identityMapping(synced
                                                         .filaments.size());
@@ -956,6 +1165,9 @@ final class MakerWorldView extends ScrollView {
                             plateChoice, plateTotal - 1));
                 }
                 SlicerEngine.Outcome firstOutcome = null;
+                final ColorAssignmentLogic.PlannedSpool[][]
+                        firstPlatePlanned =
+                        new ColorAssignmentLogic.PlannedSpool[1][];
                 StringBuilder plateErrors = new StringBuilder();
                 StringBuilder plateFiles = new StringBuilder();
                 for (int platePos = 0;
@@ -963,10 +1175,42 @@ final class MakerWorldView extends ScrollView {
                     final int plateIndex = platesToSlice.get(platePos);
                     final int platePosFinal = platePos;
                     final int plateCountFinal = platesToSlice.size();
-                    SlicerEngine.Outcome plateOutcome =
-                            SlicerEngine.slice(
-                            getContext(), model, sliceSummary,
-                            sliceMapping, overrides,
+                    File plateModel = model;
+                    ThreeMfConverter.Summary plateSummary = sliceSummary;
+                    int[] plateMapping = sliceMapping;
+                    MultiColorLogic.Plan platePlan = null;
+                    String platePrepError = null;
+                    if (perPlate) {
+                        platePlan = MultiColorLogic.plan(sliceSummary,
+                                plateIndex < 0 ? 0 : plateIndex,
+                                mapping, plannedClone);
+                        File plateDir = new File(
+                                getContext().getCacheDir(), "slicer-plate");
+                        if (!plateDir.exists()) plateDir.mkdirs();
+                        plateModel = new File(plateDir, model.getName());
+                        ThreeMfConverter.Result prep =
+                                ThreeMfConverter.convertFileToSlots(
+                                        model, plateModel,
+                                        platePlan.converterMapping(
+                                                sliceSummary.filaments.size()),
+                                        offsets, platePlan.slotFilament);
+                        if (!prep.ok) {
+                            platePrepError = prep.error;
+                        } else {
+                            plateSummary = prep.summary;
+                            plateMapping = ColorAssignmentLogic
+                                    .identityMapping(platePlan.slotCount());
+                        }
+                    }
+                    SlicerEngine.Outcome plateOutcome;
+                    if (platePrepError != null) {
+                        plateOutcome = new SlicerEngine.Outcome();
+                        plateOutcome.error = I18n.t("Préparation du plateau ")
+                                + I18n.t("impossible : ") + platePrepError;
+                    } else {
+                        plateOutcome = SlicerEngine.slice(
+                            getContext(), plateModel, plateSummary,
+                            plateMapping, overrides,
                             new SlicerEngine.Progress() {
                                 @Override public void onProgress(
                                         final int percentage,
@@ -997,7 +1241,11 @@ final class MakerWorldView extends ScrollView {
                             }, plateIndex,
                             plateTotal > 1 && plateIndex >= 0
                                     ? "-plateau" + (plateIndex + 1)
-                                    : "");
+                                    : "", platePlan);
+                    }
+                    if (platePos == 0 && platePlan != null) {
+                        firstPlatePlanned[0] = platePlan.plannedBySlot();
+                    }
                     if (firstOutcome == null) {
                         firstOutcome = plateOutcome;
                     }
@@ -1078,9 +1326,13 @@ final class MakerWorldView extends ScrollView {
                             message.append(I18n.t(". Vérifie, puis envoie à ")
                                     + I18n.t("l’imprimante ci-dessous."));
                             setStatus(message.toString());
-                            pendingPlannedTransfer = ColorAssignmentLogic
-                                    .plannedBySlot(plannedModelSpools,
-                                            mapping);
+                            pendingPlannedTransfer =
+                                    firstPlatePlanned[0] != null
+                                            ? firstPlatePlanned[0]
+                                            : ColorAssignmentLogic
+                                                    .plannedBySlot(
+                                                            plannedModelSpools,
+                                                            mapping);
                             refreshLibrary(outcome.gcodeFile);
                         } else {
                             setStatus(outcome.error);
@@ -1131,15 +1383,18 @@ final class MakerWorldView extends ScrollView {
         int count = selectedSummary.filaments.size();
         int[] palette = new int[count];
         for (int i = 0; i < count; i++) {
+            if (!filamentUsedOnSelectedPlate(i)) {
+                palette[i] = -1;
+                continue;
+            }
             int head = filamentToHead != null
                     && i < filamentToHead.length
                     ? filamentToHead[i] : Math.min(i, 3);
             String chosen = ColorAssignmentLogic.chosenColor(
                     plannedAt(false, i), heads[head]);
-            palette[i] = ProjectImageLogic.parseRgb(
-                    chosen.isEmpty()
-                            ? selectedSummary.filaments.get(i).color
-                            : chosen);
+            palette[i] = chosen.isEmpty()
+                    ? modelSourcePalette()[i]
+                    : ProjectImageLogic.parseRgb(chosen);
         }
         return palette;
     }
@@ -1148,12 +1403,71 @@ final class MakerWorldView extends ScrollView {
         if (selectedSummary == null) {
             return new int[0];
         }
-        java.util.List<String> colors = new ArrayList<>();
-        for (ThreeMfConverter.Filament filament
-                : selectedSummary.filaments) {
-            colors.add(filament.color);
+        // Palette du plateau choisi seulement : une couleur d'un
+        // autre plateau ne doit pas capter les pixels de cette
+        // miniature (jaune resté jaune / blanc non recoloré).
+        // Filaments déclarés blancs/doublons : vraies couleurs
+        // déduites des zones de la miniature du plateau.
+        int[] declared = new int[selectedSummary.filaments.size()];
+        boolean[] active = new boolean[declared.length];
+        for (int i = 0; i < declared.length; i++) {
+            active[i] = filamentUsedOnSelectedPlate(i);
+            declared[i] = ProjectImageLogic.parseRgb(
+                    selectedSummary.filaments.get(i).color);
         }
-        return ProjectImageLogic.parsePalette(colors);
+        return inferredPalette(selectedPlateThumbnail(),
+                declared, active);
+    }
+
+    /** Palette effective d'un plateau (pastilles du sélecteur). */
+    private int[] plateSourcePalette(
+            ThreeMfConverter.PlateInfo plate) {
+        int[] declared = new int[selectedSummary.filaments.size()];
+        boolean[] active = new boolean[declared.length];
+        for (int i = 0; i < declared.length; i++) {
+            ThreeMfConverter.Filament filament =
+                    selectedSummary.filaments.get(i);
+            declared[i] = ProjectImageLogic.parseRgb(filament.color);
+            active[i] = false;
+            for (int f : MultiColorLogic.plateFilaments(
+                    selectedSummary, plate.index)) {
+                if (f == i) active[i] = true;
+            }
+        }
+        Bitmap thumb = plateThumbnails.get(plate.index);
+        if (thumb == null && plate.index == 0) {
+            thumb = selectedProjectThumbnail;
+        }
+        return inferredPalette(thumb, declared, active);
+    }
+
+    private int[] inferredPalette(Bitmap thumb, int[] declared,
+                                  boolean[] active) {
+        if (thumb == null) {
+            int[] palette = declared.clone();
+            for (int i = 0; i < palette.length; i++) {
+                if (active != null && i < active.length
+                        && !active[i]) {
+                    palette[i] = -1;
+                }
+            }
+            return palette;
+        }
+        String key = System.identityHashCode(thumb) + ":"
+                + Arrays.toString(declared) + ":"
+                + Arrays.toString(active);
+        int[] cached = inferredPaletteCache.get(key);
+        if (cached != null) {
+            return cached.clone();
+        }
+        int width = thumb.getWidth();
+        int height = thumb.getHeight();
+        int[] pixels = new int[width * height];
+        thumb.getPixels(pixels, 0, width, 0, 0, width, height);
+        int[] palette = ProjectImageLogic.inferPalette(
+                pixels, declared, active);
+        inferredPaletteCache.put(key, palette.clone());
+        return palette;
     }
 
     /** Couleurs choisies par filament du G-code tranché. */
@@ -1168,19 +1482,34 @@ final class MakerWorldView extends ScrollView {
             String chosen = head >= 0 && head < heads.length
                     ? ColorAssignmentLogic.chosenColor(
                             plannedAt(true, i), heads[head]) : "";
-            String source = selectedPreview != null
-                    && i < selectedPreview.filamentColors.size()
-                    ? selectedPreview.filamentColors.get(i) : "";
-            palette[i] = ProjectImageLogic.parseRgb(
-                    chosen.isEmpty() ? source : chosen);
+            boolean used = gcodeUsedSlots == null
+                    || i >= gcodeUsedSlots.length || gcodeUsedSlots[i];
+            int[] sourcePalette = gcodeSourcePalette();
+            palette[i] = !used ? -1 : chosen.isEmpty()
+                    ? (i < sourcePalette.length
+                            ? sourcePalette[i] : -1)
+                    : ProjectImageLogic.parseRgb(chosen);
         }
         return palette;
     }
 
     private int[] gcodeSourcePalette() {
-        return selectedPreview == null ? new int[0]
-                : ProjectImageLogic.parsePalette(
-                        selectedPreview.filamentColors);
+        if (selectedPreview == null) {
+            return new int[0];
+        }
+        int[] declared = ProjectImageLogic.parsePalette(
+                selectedPreview.filamentColors);
+        // Les slots de remplissage (ex. T2/T3 blancs entre T1 et
+        // T4 utilisés) ne doivent pas capter les pixels rouges de
+        // la miniature et les recolorer en blanc. Blancs/doublons
+        // utilisés : vraies couleurs déduites de la miniature.
+        boolean[] active = new boolean[declared.length];
+        for (int i = 0; i < declared.length; i++) {
+            active[i] = gcodeUsedSlots == null
+                    || i >= gcodeUsedSlots.length
+                    || gcodeUsedSlots[i];
+        }
+        return inferredPalette(selectedThumbnail, declared, active);
     }
 
     /** Miniature recolorée (cache par palette), ou null. */
@@ -1395,24 +1724,159 @@ final class MakerWorldView extends ScrollView {
 
     /** Ce filament est-il utilisé sur le plateau choisi ? */
     private boolean filamentUsedOnSelectedPlate(int filamentIndex) {
-        ThreeMfConverter.PlateInfo plate = currentPlate();
-        if (plate == null || plate.usedSourceFilaments.isEmpty()
-                || selectedSummary == null
-                || filamentIndex >= selectedSummary.filaments.size()
-                // Garde-fou bug 10.2 : un seul plateau ne doit
-                // jamais masquer de couleur du projet.
-                || selectedSummary.plates.size() <= 1) {
+        if (selectedSummary == null || filamentIndex < 0
+                || filamentIndex >= selectedSummary.filaments.size()) {
             return true;
         }
-        int sourceIndex = selectedSummary.filaments
-                .get(filamentIndex).sourceIndex;
-        return plate.usedSourceFilaments.contains(sourceIndex);
+        for (int filament : MultiColorLogic.plateFilaments(
+                selectedSummary, selectedPlate)) {
+            if (filament == filamentIndex) return true;
+        }
+        return false;
     }
 
     private Bitmap selectedPlateThumbnail() {
-        Bitmap thumb = plateThumbnails.get(
-                Math.max(0, selectedPlate));
-        return thumb != null ? thumb : selectedProjectThumbnail;
+        if (selectedPlate < 0) {
+            // Tous les plateaux : aucune image unique fidèle,
+            // ne pas montrer le plateau 1 par défaut.
+            return selectedSummary != null
+                    && selectedSummary.plates.size() <= 1
+                    ? selectedProjectThumbnail : null;
+        }
+        Bitmap thumb = plateThumbnails.get(selectedPlate);
+        if (thumb != null) {
+            return thumb;
+        }
+        return selectedPlate == 0 ? selectedProjectThumbnail : null;
+    }
+
+    private double[][] placementOffsetsArray() {
+        if (selectedSummary == null
+                || selectedSummary.placements.isEmpty()) {
+            return null;
+        }
+        int max = 0;
+        for (ThreeMfConverter.ObjectPlacement object
+                : selectedSummary.placements) {
+            max = Math.max(max, object.itemIndex);
+        }
+        double[][] offsets = new double[max + 1][];
+        for (Map.Entry<Integer, double[]> entry
+                : placementOffsets.entrySet()) {
+            if (entry.getKey() >= 0
+                    && entry.getKey() < offsets.length) {
+                offsets[entry.getKey()] = entry.getValue().clone();
+            }
+        }
+        return offsets;
+    }
+
+    /** Replacement des objets, vue dessus plateau 270. */
+    private View placementBlock() {
+        LinearLayout box = new LinearLayout(getContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        TextView title = sectionTitle(
+                I18n.t("Placer les objets sur le plateau"));
+        title.setPadding(0, dp(12), 0, dp(2));
+        box.addView(title);
+        int plate = selectedPlate < 0 ? 0 : selectedPlate;
+        final java.util.List<ThreeMfConverter.ObjectPlacement>
+                objects = new ArrayList<>();
+        for (ThreeMfConverter.ObjectPlacement object
+                : selectedSummary.placements) {
+            if (selectedSummary.plates.size() <= 1
+                    || object.plateIndex == plate) {
+                objects.add(object);
+            }
+        }
+        box.addView(muted(I18n.t("Vue dessus du plateau 270 x 270. ")
+                + I18n.t("Touche un objet et glisse-le. ")
+                + (selectedPlate < 0
+                        ? I18n.t("Plateau 1 affiché : choisis un plateau ")
+                                + I18n.t("pour placer ses objets.")
+                        : I18n.t("Le déplacement sera appliqué ")
+                                + I18n.t("à la reconversion avant tranchage."))));
+        final TextView status = muted(placementSelectedName.isEmpty()
+                ? I18n.t("Aucun objet sélectionné.")
+                : placementSelectedName);
+        PlacementView view = new PlacementView(getContext());
+        view.setObjects(objects, placementOffsets,
+                new PlacementView.Listener() {
+                    @Override public void onMove(int itemIndex,
+                            double dx, double dy) {
+                        placementOffsets.put(itemIndex,
+                                new double[] {dx, dy});
+                        placementDirty = true;
+                        status.setText(placementStatus(objects));
+                    }
+                    @Override public void onSelect(int itemIndex) {
+                        for (ThreeMfConverter.ObjectPlacement object
+                                : objects) {
+                            if (object.itemIndex == itemIndex) {
+                                placementSelectedName = object.name;
+                            }
+                        }
+                        status.setText(placementStatus(objects));
+                    }
+                });
+        box.addView(view, topMargin(matchWrap(), 8));
+        status.setText(placementStatus(objects));
+        box.addView(status);
+        Button reset = secondaryButton(
+                I18n.t("Remettre les objets à leur place"));
+        reset.setOnClickListener(new OnClickListener() {
+            @Override public void onClick(View v) {
+                placementOffsets.clear();
+                placementDirty = false;
+                placementSelectedName = "";
+                renderDetailKeepingScroll();
+            }
+        });
+        box.addView(reset, topMargin(matchWrap(), 8));
+        return box;
+    }
+
+    private String placementStatus(
+            java.util.List<ThreeMfConverter.ObjectPlacement> objects) {
+        boolean collision = false;
+        boolean outside = false;
+        for (ThreeMfConverter.ObjectPlacement object : objects) {
+            double[] o = placementOffsets.get(object.itemIndex);
+            double dx = o == null ? 0 : o[0];
+            double dy = o == null ? 0 : o[1];
+            outside |= PlacementLogic.outside(object.minX + dx,
+                    object.minY + dy, object.maxX + dx,
+                    object.maxY + dy);
+            for (ThreeMfConverter.ObjectPlacement other : objects) {
+                if (other.itemIndex <= object.itemIndex) {
+                    continue;
+                }
+                double[] oo = placementOffsets.get(other.itemIndex);
+                collision |= PlacementLogic.overlaps(
+                        object.minX + dx, object.minY + dy,
+                        object.maxX + dx, object.maxY + dy,
+                        other.minX + (oo == null ? 0 : oo[0]),
+                        other.minY + (oo == null ? 0 : oo[1]),
+                        other.maxX + (oo == null ? 0 : oo[0]),
+                        other.maxY + (oo == null ? 0 : oo[1]));
+            }
+        }
+        StringBuilder text = new StringBuilder();
+        if (!placementSelectedName.isEmpty()) {
+            text.append(placementSelectedName).append(" · ");
+        }
+        if (collision) {
+            text.append(I18n.t("⚠ Objets en collision : ")
+                    + I18n.t("éloigne-les avant de trancher."));
+        } else if (outside) {
+            text.append(I18n.t("⚠ Objet hors plateau 270 x 270."));
+        } else if (placementDirty) {
+            text.append(I18n.t("Placement modifié : appliqué ")
+                    + I18n.t("à la reconversion avant tranchage."));
+        } else {
+            text.append(I18n.t("Placement d'origine."));
+        }
+        return text.toString();
     }
 
     /**
@@ -1501,16 +1965,14 @@ final class MakerWorldView extends ScrollView {
         LinearLayout chips = new LinearLayout(getContext());
         chips.setOrientation(LinearLayout.HORIZONTAL);
         chips.setPadding(0, dp(4), 0, 0);
-        for (ThreeMfConverter.Filament filament
-                : selectedSummary.filaments) {
-            if (!plate.usedSourceFilaments.isEmpty()
-                    && !plate.usedSourceFilaments.contains(
-                            filament.sourceIndex)) {
+        int[] platePalette = plateSourcePalette(plate);
+        for (int i = 0; i < selectedSummary.filaments.size(); i++) {
+            if (i >= platePalette.length || platePalette[i] < 0) {
                 continue;
             }
             View chip = new View(getContext());
             GradientDrawable chipBg = new GradientDrawable();
-            chipBg.setColor(parseColor(filament.color));
+            chipBg.setColor(0xFF000000 | platePalette[i]);
             chipBg.setCornerRadius(dp(5));
             chipBg.setStroke(dp(1), COLOR_BORDER);
             chip.setBackground(chipBg);
@@ -1525,6 +1987,7 @@ final class MakerWorldView extends ScrollView {
         row.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) {
                 selectedPlate = plate.index;
+                applyPlateDefaultHeads(plate.index);
                 renderDetailKeepingScroll();
             }
         });
@@ -1553,26 +2016,12 @@ final class MakerWorldView extends ScrollView {
         final boolean converted = selected.getName()
                 .toLowerCase(Locale.ROOT).endsWith("-u1.3mf");
         box.addView(muted(isStl
-                ? I18n.t("Fichier STL : une seule couleur, imprimée sur T1. ")
-                        + I18n.t("Vérifie la bobine présente sur T1, ou ")
-                        + I18n.t("choisis une bobine ACE à charger sur T1.")
-                : step3 && converted
-                ? I18n.t("Dernière vérification avant de trancher : touche ")
-                        + I18n.t("la couleur choisie pour changer l'affectation, ou ")
-                        + I18n.t("« Bobine ACE » pour choisir parmi les ")
-                        + I18n.t("bobines disponibles. Le choix part ")
-                        + I18n.t("réellement dans le tranchage.")
-                : step3
-                ? I18n.t("Touche la couleur choisie pour changer l'affectation, puis ")
-                        + I18n.t("convertis (étape 2) : c'est là qu'elle est ")
-                        + I18n.t("appliquée, avant le tranchage.")
-                : I18n.t("Touche la couleur choisie pour la changer, ou ")
-                        + I18n.t("« Bobine ACE » pour choisir parmi les ")
-                        + I18n.t("couleurs disponibles dans les ACE. ")
-                        + I18n.t("L'affectation est appliquée à la conversion, ")
-                        + I18n.t("puis au tranchage.")));
+                ? I18n.t("STL : une couleur, sur T1. Choisis ta bobine.")
+                : I18n.t("Couleurs du plateau choisi. ")
+                        + I18n.t("Choisis ta bobine pour chacune.")));
+        int[] effectivePalette = modelSourcePalette();
         box.addView(projectImagePair(selectedPlateThumbnail(),
-                modelSourcePalette(), modelChosenPalette()));
+                effectivePalette, modelChosenPalette()));
         ColorAssignmentLogic.HeadSpool[] heads = headSpools();
         List<AceStateParser.Slot> spools = occupiedSpools();
         for (int i = 0; i < selectedSummary.filaments.size(); i++) {
@@ -1582,11 +2031,17 @@ final class MakerWorldView extends ScrollView {
             final int index = i;
             final ThreeMfConverter.Filament filament =
                     selectedSummary.filaments.get(i);
+            final String effectiveColor = index
+                    < effectivePalette.length
+                    && effectivePalette[index] >= 0
+                    ? ProjectImageLogic.hexOf(
+                            effectivePalette[index])
+                    : filament.color;
             StringBuilder label = new StringBuilder(I18n.t("Couleur "))
                     .append(index + 1);
-            if (!filament.color.isEmpty()) {
+            if (!effectiveColor.isEmpty()) {
                 label.append(" · ").append(
-                        ProjectImageLogic.displayHex(filament.color));
+                        ProjectImageLogic.displayHex(effectiveColor));
             }
             if (!filament.type.isEmpty()) {
                 label.append(" · ").append(filament.type);
@@ -1598,11 +2053,7 @@ final class MakerWorldView extends ScrollView {
             final int head = filamentToHead != null
                     && index < filamentToHead.length
                     ? filamentToHead[index] : Math.min(index, 3);
-            String proposed = plannedAt(false, index) != null
-                    || ColorAssignmentLogic.warningFor(
-                    filament.type, heads[head])
-                    == ColorAssignmentLogic.Warning.OK
-                    ? "" : proposedSpool(filament, spools);
+            String proposed = "";
             final HeadChangeListener headListener =
                     new HeadChangeListener() {
                         @Override public void onHead(int newHead) {
@@ -1627,11 +2078,11 @@ final class MakerWorldView extends ScrollView {
             final String rowLabel = label.toString();
             final ColorAssignmentLogic.PlannedSpool planned =
                     plannedAt(false, index);
-            box.addView(assignmentRow(rowLabel, filament.color,
+            box.addView(assignmentRow(rowLabel, effectiveColor,
                     filament.type, head, heads[head], !isStl, proposed,
                     planned, headListener, new Runnable() {
                         @Override public void run() {
-                            showSpoolPicker(rowLabel, filament.color,
+                            showSpoolPicker(rowLabel, effectiveColor,
                                     filament.type, head, isStl,
                                     headListener);
                         }
@@ -1642,24 +2093,16 @@ final class MakerWorldView extends ScrollView {
                         }
                     }));
         }
-        if (selectedSummary.filaments.size() > 4) {
-            TextView warn = paddedMuted(I18n.t("Plus de 4 couleurs : le ")
-                    + I18n.t("tranchage sur le téléphone est limité à 4 têtes. ")
-                    + I18n.t("La conversion fusionnera les couleurs en trop ")
-                    + I18n.t("vers la tête choisie ci-dessus. MultiACE pourra ")
-                    + I18n.t("gérer plus de bobines plus tard, mais pas encore ")
-                    + I18n.t("au tranchage sur téléphone."));
-            warn.setTextColor(COLOR_ORANGE);
-            box.addView(warn);
-        } else if (ColorAssignmentLogic
-                .duplicateHeadAmongFirstFour(filamentToHead)) {
-            TextView warn = paddedMuted(I18n.t("⚠ Deux couleurs partent sur ")
-                    + I18n.t("la même tête : une seule bobine les imprimera ")
-                    + I18n.t("toutes les deux."));
+        int plateColorCount = MultiColorLogic.plateFilaments(
+                selectedSummary, selectedPlate).length;
+        if (selectedPlate >= 0 && plateColorCount > 4) {
+            TextView warn = paddedMuted(
+                    I18n.t("Choisis une bobine ACE pour chaque couleur."));
             warn.setTextColor(COLOR_ORANGE);
             box.addView(warn);
         }
-        if (converted && ColorAssignmentLogic.mappingChanged(
+        if (converted && !perPlateMode(selectedSummary)
+                && ColorAssignmentLogic.mappingChanged(
                 ColorAssignmentLogic.identityMapping(
                         selectedSummary.filaments.size()),
                 filamentToHead)) {
@@ -1674,28 +2117,36 @@ final class MakerWorldView extends ScrollView {
         return box;
     }
 
-    /** Filaments du G-code tranché : têtes figées = identité. */
+    /** Filaments du G-code : têtes figées, virtuelles si en-tête. */
     private void initGcodeAssignment(MakerWorldLogic.GcodeSummary gcode,
                                      GcodePreviewLogic.Preview preview) {
         int count = gcode == null ? 0 : gcode.filamentCount;
+        MultiColorLogic.Header header = preview == null ? null
+                : preview.multiColor;
+        if (header != null) count = Math.max(count, header.virtualCount);
         if (preview != null) {
             count = Math.max(count, preview.filamentColors.size());
             count = Math.max(count, preview.filamentTypes.size());
-            for (int i = 0; i < Math.min(4, preview.toolsUsed.length);
-                    i++) {
-                if (preview.toolsUsed[i]) {
-                    count = Math.max(count, i + 1);
-                }
+            for (int i = 0; i < preview.toolsUsed.length; i++) {
+                if (preview.toolsUsed[i]) count = Math.max(count, i + 1);
             }
         }
-        count = Math.min(ColorAssignmentLogic.HEAD_COUNT, count);
-        gcodeWantedHeads = ColorAssignmentLogic.identityMapping(count);
+        count = Math.min(MultiColorLogic.MAX_VIRTUAL, count);
+        gcodeBaselineHeads = new int[count];
+        for (int i = 0; i < count; i++) {
+            gcodeBaselineHeads[i] = header != null
+                    && i < header.slotHeads.length
+                    ? Math.max(0, Math.min(3, header.slotHeads[i]))
+                    : Math.min(i, 3);
+        }
+        gcodeWantedHeads = gcodeBaselineHeads.clone();
         gcodeUsedSlots = new boolean[count];
         for (int i = 0; i < count; i++) {
             gcodeUsedSlots[i] = preview == null
                     || i >= preview.toolsUsed.length
                     || preview.toolsUsed[i]
-                    || !anyToolUsed(preview);
+                    || !anyToolUsed(preview)
+                    || (header != null && i < header.virtualCount);
         }
     }
 
@@ -1710,9 +2161,9 @@ final class MakerWorldView extends ScrollView {
 
     /** Vrai si l'affectation voulue diffère du G-code tranché. */
     private boolean gcodeAssignmentChanged() {
-        return gcodeWantedHeads != null && ColorAssignmentLogic
-                .mappingChanged(ColorAssignmentLogic.identityMapping(
-                        gcodeWantedHeads.length), gcodeWantedHeads);
+        return gcodeWantedHeads != null && gcodeBaselineHeads != null
+                && ColorAssignmentLogic.mappingChanged(
+                        gcodeBaselineHeads, gcodeWantedHeads);
     }
 
     /**
@@ -1735,13 +2186,11 @@ final class MakerWorldView extends ScrollView {
                     + "d'imprimer."));
             return box;
         }
-        box.addView(muted(I18n.t("Chaque filament du projet tranché et la ")
-                + I18n.t("tête qui l'imprimera, avec la bobine ACE réelle ")
-                + I18n.t("sur cette tête. Touche la couleur choisie pour changer ")
-                + I18n.t("l'affectation, ou « Bobine ACE » pour choisir ")
-                + I18n.t("parmi les bobines disponibles.")));
+        box.addView(muted(I18n.t("Couleurs du fichier. ")
+                + I18n.t("Choisis ta bobine pour chacune.")));
+        int[] effectivePalette = gcodeSourcePalette();
         box.addView(projectImagePair(selectedThumbnail,
-                gcodeSourcePalette(), gcodeChosenPalette()));
+                effectivePalette, gcodeChosenPalette()));
         ColorAssignmentLogic.HeadSpool[] heads = headSpools();
         for (int i = 0; i < gcodeWantedHeads.length; i++) {
             if (gcodeUsedSlots != null && i < gcodeUsedSlots.length
@@ -1749,7 +2198,11 @@ final class MakerWorldView extends ScrollView {
                 continue;
             }
             final int slot = i;
-            final String color = selectedPreview != null
+            final String color = slot < effectivePalette.length
+                    && effectivePalette[slot] >= 0
+                    ? ProjectImageLogic.hexOf(
+                            effectivePalette[slot])
+                    : selectedPreview != null
                     && slot < selectedPreview.filamentColors.size()
                     ? selectedPreview.filamentColors.get(slot) : "";
             final String type = selectedPreview != null
@@ -1764,7 +2217,7 @@ final class MakerWorldView extends ScrollView {
             if (!type.isEmpty()) {
                 label.append(" · ").append(type);
             }
-            label.append(I18n.t(" · tranché pour T")).append(slot + 1);
+            label.append(I18n.t(" · tranché pour T")).append((gcodeBaselineHeads != null && slot < gcodeBaselineHeads.length ? gcodeBaselineHeads[slot] : Math.min(slot,3)) + 1);
             final int head = gcodeWantedHeads[slot];
             final HeadChangeListener headListener =
                     new HeadChangeListener() {
@@ -1817,12 +2270,12 @@ final class MakerWorldView extends ScrollView {
                     I18n.t("Revenir aux têtes du G-code"));
             reset.setOnClickListener(new OnClickListener() {
                 public void onClick(View v) {
-                    gcodeWantedHeads = ColorAssignmentLogic
-                            .identityMapping(gcodeWantedHeads.length);
+                    gcodeWantedHeads = gcodeBaselineHeads.clone();
                     if (plannedGcodeSpools != null) {
                         for (int i = 0; i < plannedGcodeSpools.length; i++) {
                             if (plannedGcodeSpools[i] != null
-                                    && plannedGcodeSpools[i].targetHead != i) {
+                                    && plannedGcodeSpools[i].targetHead
+                                            != gcodeBaselineHeads[i]) {
                                 plannedGcodeSpools[i] = null;
                             }
                         }
@@ -2836,7 +3289,7 @@ final class MakerWorldView extends ScrollView {
         connection.setReadTimeout(300000);
         connection.setRequestMethod("POST");
         connection.setDoOutput(true);
-        connection.setRequestProperty("User-Agent", "U1Home-Android/10.2");
+        connection.setRequestProperty("User-Agent", "U1Home-Android/10.3");
         try {
             OutputStream out = connection.getOutputStream();
             out.write(new byte[0]);
@@ -2967,14 +3420,22 @@ final class MakerWorldView extends ScrollView {
     }
 
     private void convertSelected() {
+        if (!detailedReady) {
+            setStatus(I18n.t("Lecture du fichier…")
+                    + (loadingPercent >= 0
+                            ? " " + loadingPercent + " %" : ""));
+            return;
+        }
         if (busy || selected == null) {
             return;
         }
         busy = true;
         setStatus(I18n.t("Conversion pour la U1…"));
         final File source = selected;
-        final int[] mapping = filamentToHead == null
+        final boolean preserveAll = perPlateMode(selectedSummary);
+        final int[] mapping = preserveAll || filamentToHead == null
                 ? null : filamentToHead.clone();
+        final double[][] offsets = placementOffsetsArray();
         network.execute(new Runnable() {
             @Override public void run() {
                 String error = null;
@@ -2984,7 +3445,7 @@ final class MakerWorldView extends ScrollView {
                     output = new File(libraryDir(getContext()),
                             MakerWorldLogic.convertedName(source.getName()));
                     result = ThreeMfConverter.convert(source, output,
-                            mapping);
+                            mapping, offsets);
                     if (!result.ok) {
                         error = result.error;
                         output = null;
@@ -2998,9 +3459,11 @@ final class MakerWorldView extends ScrollView {
                     @Override public void run() {
                         busy = false;
                         if (converted != null) {
-                            pendingPlannedTransfer = ColorAssignmentLogic
-                                    .plannedBySlot(plannedModelSpools,
-                                            mapping);
+                            pendingPlannedTransfer = preserveAll
+                                    ? (plannedModelSpools == null ? null
+                                            : plannedModelSpools.clone())
+                                    : ColorAssignmentLogic.plannedBySlot(
+                                            plannedModelSpools, mapping);
                             setStatus("Converti : " + converted.getName()
                                     + I18n.t(". Étape 3 : tranche-le avec le slicer U1."));
                             refreshLibrary(converted);
@@ -3020,12 +3483,14 @@ final class MakerWorldView extends ScrollView {
         }
         if (selected.getName().toLowerCase(Locale.ROOT)
                 .endsWith("-u1.3mf") && selectedSummary != null
-                && ColorAssignmentLogic.mappingChanged(
+                && !perPlateMode(selectedSummary)
+                && (placementDirty
+                        || ColorAssignmentLogic.mappingChanged(
                         ColorAssignmentLogic.identityMapping(
                                 selectedSummary.filaments.size()),
-                        filamentToHead)) {
+                        filamentToHead))) {
             Toast.makeText(getContext(),
-                    I18n.t("Têtes modifiées après conversion : reconvertis ")
+                    I18n.t("Têtes ou placement modifiés après conversion : reconvertis ")
                             + I18n.t("d'abord (étape 2) pour appliquer ")
                             + I18n.t("l'affectation, puis envoie au slicer."),
                     Toast.LENGTH_LONG).show();
@@ -3111,6 +3576,17 @@ final class MakerWorldView extends ScrollView {
     private void renderGcodeDetail() {
         LinearLayout step3 = card();
         step3.addView(sectionTitle(I18n.t("3 · Trancher et imprimer")));
+        if (!detailedReady && !selected.getName()
+                .toLowerCase(Locale.ROOT).endsWith(".stl")) {
+            // Couleurs/plateaux/placement seulement quand l'analyse
+            // complète (arrière-plan, en cache) est prête.
+            loadingText = paddedMuted(I18n.t("Lecture du fichier…")
+                    + (loadingPercent >= 0
+                            ? " " + loadingPercent + " %" : ""));
+            step3.addView(loadingText);
+            detailBox.addView(step3);
+            return;
+        }
         TextView fileName = new TextView(getContext());
         fileName.setText(selected.getName());
         fileName.setTextColor(COLOR_TEXT);

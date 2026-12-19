@@ -150,6 +150,28 @@ public final class GcodeThumbnailTest {
         check(GcodeThumbnailLogic.platePngFrom3mf(
                 "pas un zip".getBytes("UTF-8")) == null,
                 "non-zip : null");
+        // Plateau 4 tranché : jamais la miniature du plateau 1.
+        ByteArrayOutputStream bytes4 = new ByteArrayOutputStream();
+        ZipOutputStream zip4 = new ZipOutputStream(bytes4);
+        zip4.putNextEntry(new ZipEntry("Metadata/plate_1.png"));
+        zip4.write(fakePng(512, 512, 1));
+        zip4.closeEntry();
+        zip4.putNextEntry(new ZipEntry("Metadata/plate_4.png"));
+        zip4.write(fakePng(512, 512, 4));
+        zip4.closeEntry();
+        zip4.close();
+        java.io.File tmp = java.io.File.createTempFile(
+                "u1home-plate", ".3mf");
+        java.nio.file.Files.write(tmp.toPath(), bytes4.toByteArray());
+        check(Arrays.equals(GcodeThumbnailLogic.platePngFrom3mf(
+                tmp, 3), fakePng(512, 512, 4)),
+                "miniature plateau 4 choisie");
+        check(GcodeThumbnailLogic.platePngFrom3mf(tmp, 2) == null,
+                "plateau sans miniature : pas de repli plateau 1");
+        tmp.delete();
+        check(GcodeThumbnailLogic.plateIndexFromGcodeName(
+                "Iron Man Split-plateau4.gcode") == 3,
+                "plateau lu dans nom G-code");
     }
 
     private static void testMetadataParsing() {

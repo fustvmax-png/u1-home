@@ -109,9 +109,23 @@ final class SlicerEngine {
             ThreeMfConverter.Summary summary, int[] filamentToHead,
             SlicerLogic.Overrides overrides, Progress progress,
             int plateIndex, String outputSuffix) {
+        return slice(context, model, summary, filamentToHead,
+                overrides, progress, plateIndex, outputSuffix, null);
+    }
+
+    /**
+     * Tranchage multi-couleurs : plan non null = filaments
+     * virtuels du plateau, G-code réécrit vers les têtes
+     * physiques avec échanges ACE (MultiColorLogic).
+     */
+    static Outcome slice(Context context, File model,
+            ThreeMfConverter.Summary summary, int[] filamentToHead,
+            SlicerLogic.Overrides overrides, Progress progress,
+            int plateIndex, String outputSuffix,
+            MultiColorLogic.Plan multiColorPlan) {
         Outcome outcome = new Outcome();
         StringBuilder diagnostic = new StringBuilder();
-        diagnostic.append("U1 Home 10.2 — diagnostic slicer\n");
+        diagnostic.append("U1 Home 10.3 — diagnostic slicer\n");
         diagnostic.append("Appareil : ").append(Build.MANUFACTURER)
                 .append(' ').append(Build.MODEL)
                 .append(" · Android ").append(Build.VERSION.RELEASE)
@@ -165,8 +179,14 @@ final class SlicerEngine {
 
             String name = model.getName().toLowerCase(Locale.ROOT);
             boolean isStl = name.endsWith(".stl");
-            int extruderCount = extruderCount(summary, filamentToHead);
-            diagnostic.append("Tetes : ").append(extruderCount).append('\n');
+            int extruderCount = multiColorPlan != null
+                    ? Math.max(1, multiColorPlan.slotCount())
+                    : extruderCount(summary, filamentToHead);
+            diagnostic.append("Tetes : ").append(extruderCount)
+                    .append(multiColorPlan != null
+                            && multiColorPlan.needsRewrite()
+                            ? " (filaments virtuels MultiACE)" : "")
+                    .append('\n');
 
             File toLoad = model;
             Map<String, Object> embedConfig = null;
@@ -308,6 +328,21 @@ final class SlicerEngine {
                 outcome.diagnostic = diagnostic.toString();
                 return outcome;
             }
+            if (multiColorPlan != null && multiColorPlan.needsRewrite()) {
+                if (progress != null) {
+                    progress.onProgress(98,
+                            I18n.t("Échanges de bobines MultiACE"));
+                }
+                File rewritten = new File(workDir,
+                        "output-multicolor.gcode");
+                int swaps = MultiColorLogic.rewriteGcode(produced,
+                        rewritten, multiColorPlan);
+                produced = rewritten;
+                diagnostic.append("MultiACE virtuel : ")
+                        .append(multiColorPlan.slotCount())
+                        .append(" filaments, ").append(swaps)
+                        .append(" échange(s) de bobine inséré(s)\n");
+            }
             String destinationName =
                     SlicerLogic.gcodeName(model.getName());
             if (outputSuffix != null && !outputSuffix.isEmpty()) {
@@ -325,7 +360,8 @@ final class SlicerEngine {
             }
             android.graphics.Bitmap thumb =
                     GcodeThumbnailRenderer.ensureThumbnail(destination,
-                            isStl ? null : model, null);
+                            isStl ? null : model, null,
+                            plateIndex, plateIndex >= 0);
             diagnostic.append("Miniature : ")
                     .append(thumb != null ? "48x48 + 300x300 PNG"
                             : I18n.t("non generee"))
@@ -414,10 +450,13 @@ final class SlicerEngine {
             for (int head : filamentToHead) {
                 max = Math.max(max, head);
             }
-            return Math.max(1, Math.min(4, max + 1));
+            return Math.max(1, Math.min(
+                    MultiColorLogic.MAX_VIRTUAL, max + 1));
         }
         if (summary != null && !summary.filaments.isEmpty()) {
-            return Math.max(1, Math.min(4, summary.filaments.size()));
+            return Math.max(1, Math.min(
+                    MultiColorLogic.MAX_VIRTUAL,
+                    summary.filaments.size()));
         }
         return 1;
     }
@@ -485,7 +524,7 @@ final class SlicerEngine {
             for (int i = 0; i < summary.filaments.size(); i++) {
                 int head = filamentToHead != null
                         && i < filamentToHead.length
-                        ? filamentToHead[i] : Math.min(i, 3);
+                        ? filamentToHead[i] : i;
                 if (head < 0 || head >= extruderCount) {
                     continue;
                 }

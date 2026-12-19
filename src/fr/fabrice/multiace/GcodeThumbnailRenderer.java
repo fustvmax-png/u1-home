@@ -45,6 +45,17 @@ final class GcodeThumbnailRenderer {
      */
     static Bitmap ensureThumbnail(File gcode, File model3mf,
             GcodePreviewLogic.Preview preview) {
+        return ensureThumbnail(gcode, model3mf, preview, -1, false);
+    }
+
+    /**
+     * Miniature du plateau réellement tranché. forceReplace :
+     * régénère même si un bloc valide existe (il peut montrer le
+     * plateau 1 alors qu'un autre plateau a été tranché).
+     */
+    static Bitmap ensureThumbnail(File gcode, File model3mf,
+            GcodePreviewLogic.Preview preview, int plateIndex,
+            boolean forceReplace) {
         try {
             String head = readHead(gcode, 1024 * 1024);
             // Ne conserver les blocs existants que s'ils sont
@@ -52,7 +63,8 @@ final class GcodeThumbnailRenderer {
             // la taille du PNG au lieu de la longueur base64 :
             // rejetés par Moonraker, ils sont remplacés ici
             // (insertIntoFile retire les anciens blocs).
-            if (GcodeThumbnailLogic.validForMoonraker(head)) {
+            if (!forceReplace
+                    && GcodeThumbnailLogic.validForMoonraker(head)) {
                 for (GcodeThumbnailLogic.Thumbnail t
                         : GcodeThumbnailLogic.extract(head)) {
                     if (t.width >= 300) {
@@ -66,7 +78,9 @@ final class GcodeThumbnailRenderer {
             // son PNG 300 pour réinsérer au format correct sans
             // perdre le rendu plateau du 3MF source.
             for (GcodeThumbnailLogic.Thumbnail t
-                    : GcodeThumbnailLogic.extract(head)) {
+                    : forceReplace
+                            ? new ArrayList<GcodeThumbnailLogic.Thumbnail>()
+                            : GcodeThumbnailLogic.extract(head)) {
                 if (t.width >= 300 && t.png != null) {
                     big = BitmapFactory.decodeByteArray(
                             t.png, 0, t.png.length);
@@ -82,7 +96,7 @@ final class GcodeThumbnailRenderer {
             if (big == null && model3mf != null && model3mf.isFile()
                     && model3mf.length() <= 150L * 1024 * 1024) {
                 byte[] plate = GcodeThumbnailLogic.platePngFrom3mf(
-                        model3mf);
+                        model3mf, plateIndex);
                 if (plate != null) {
                     big = squareFromPng(plate, 300);
                 }
@@ -278,8 +292,9 @@ final class GcodeThumbnailRenderer {
             int tool) {
         if (tool < preview.filamentColors.size()) {
             try {
-                return Color.parseColor(
-                        preview.filamentColors.get(tool));
+                return 0xFF000000 | GcodePreviewLogic.visibleRgb(
+                        Color.parseColor(
+                                preview.filamentColors.get(tool)));
             } catch (Exception ignored) {
             }
         }

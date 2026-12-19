@@ -32,7 +32,9 @@ final class GcodePreviewLogic {
         final List<String> filamentColors = new ArrayList<>();
         /** Matières par extrudeur (; filament_type), v9.7. */
         final List<String> filamentTypes = new ArrayList<>();
-        final boolean[] toolsUsed = new boolean[8];
+        final boolean[] toolsUsed = new boolean[16];
+        /** En-tête multi-couleurs virtuel, si présent. */
+        MultiColorLogic.Header multiColor;
         long totalSegments;
         int keptSegments;
         double minX = Double.MAX_VALUE;
@@ -90,7 +92,7 @@ final class GcodePreviewLogic {
         int tool = 0;
         boolean layerChangePending = true;
         Layer current = null;
-        long seen = 0;
+        long[] seenByTool = new long[preview.toolsUsed.length];
         int stride = 1;
         String line;
         while ((line = reader.readLine()) != null) {
@@ -115,11 +117,31 @@ final class GcodePreviewLogic {
                     // fichier ne sont PAS des couches (v9.4 :
                     // 1319 affichées au lieu de 750 sur le loup).
                     layerChangePending = true;
+                } else if (line.contains("U1HOME_MULTICOLOR")) {
+                    preview.multiColor =
+                            MultiColorLogic.parseHeader(line);
+                } else if (line.contains("Change Tool")) {
+                    // G-code virtuel réécrit : la couleur des
+                    // segments suit le filament virtuel, pas la
+                    // tête physique T0-T3.
+                    java.util.regex.Matcher change =
+                            java.util.regex.Pattern.compile(
+                                    "Change Tool(\\d+)\\s*->\\s*Tool(\\d+)")
+                                    .matcher(line);
+                    if (change.find()) {
+                        tool = Integer.parseInt(change.group(2));
+                    }
                 } else if (line.contains("filament_colour")
                         || line.contains("filament_color")) {
                     parseColors(line, preview.filamentColors);
                 } else if (isFilamentTypeLine(line)) {
                     parseTypes(line, preview.filamentTypes);
+                } else if (line.contains("filament used")) {
+                    // Quantités par filament (en-tête/pied Orca) :
+                    // un outil consommé ne doit jamais être masqué
+                    // de la liste des couleurs, même si ses
+                    // extrusions sont rares ou en macro.
+                    parseUsedAmounts(line, preview.toolsUsed);
                 }
                 continue;
             }
@@ -134,11 +156,16 @@ final class GcodePreviewLogic {
                 try {
                     int t = Integer.parseInt(code.substring(1).trim());
                     if (t >= 0 && t < preview.toolsUsed.length) {
-                        tool = t;
+                        tool = physicalToVirtual(preview, tool, t);
                     }
                 } catch (NumberFormatException ignored) {
                     // T sans numéro : ignoré.
                 }
+                continue;
+            }
+            Integer macroTool = macroTool(code);
+            if (macroTool != null) {
+                tool = physicalToVirtual(preview, tool, macroTool);
                 continue;
             }
             if (code.startsWith("M82")) {
@@ -225,7 +252,11 @@ final class GcodePreviewLogic {
                 preview.minY = Math.min(preview.minY, Math.min(y, ny));
                 preview.maxY = Math.max(preview.maxY, Math.max(y, ny));
                 preview.maxZ = Math.max(preview.maxZ, nz);
-                seen++;
+                // Échantillonnage par outil : un compteur global
+                // peut tomber toujours sur le même outil quand les
+                // objets alternent et faire disparaître l'autre.
+                long seen = ++seenByTool[Math.min(tool,
+                        seenByTool.length - 1)];
                 if ((seen - 1) % stride == 0) {
                     addSegment(current, x, y, nx, ny, tool);
                     preview.keptSegments++;
@@ -244,6 +275,70 @@ final class GcodePreviewLogic {
         preview.ok = !preview.layers.isEmpty()
                 && preview.totalSegments > 0;
         return preview;
+    }
+
+
+    /**
+     * G-code virtuel : T/M109 physiques ne doivent pas écraser le
+     * filament virtuel courant (donné par Change Tool). Sans
+     * en-tête virtuel, comportement inchangé.
+     */
+    private static int physicalToVirtual(Preview preview,
+                                         int currentTool, int physical) {
+        MultiColorLogic.Header header = preview.multiColor;
+        if (header == null || header.slotHeads.length == 0) {
+            return physical;
+        }
+        if (currentTool >= 0 && currentTool < header.slotHeads.length
+                && header.slotHeads[currentTool] == physical) {
+            return currentTool;
+        }
+        for (int slot = 0; slot < header.slotHeads.length; slot++) {
+            if (header.slotHeads[slot] == physical) return slot;
+        }
+        return physical;
+    }
+
+    /** Outil visé par une macro/température U1, ou null. */
+    private static Integer macroTool(String code) {
+        java.util.regex.Matcher extruder = java.util.regex.Pattern
+                .compile("(?i)\\bEXTRUDER\\s*=\\s*(\\d+)")
+                .matcher(code);
+        if (extruder.find()) {
+            try {
+                int t = Integer.parseInt(extruder.group(1));
+                if (t >= 0 && t < 16) {
+                    return t;
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (code.startsWith("M104") || code.startsWith("M109")) {
+            Double t = word(code, 'T');
+            if (t != null && t >= 0 && t < 8) {
+                return t.intValue();
+            }
+        }
+        return null;
+    }
+
+    /** "; filament used [g] = 0.00, 12.30" -> outils consommés. */
+    private static void parseUsedAmounts(String line,
+                                         boolean[] toolsUsed) {
+        int eq = Math.max(line.indexOf('='), line.indexOf(':'));
+        if (eq < 0) {
+            return;
+        }
+        String[] parts = line.substring(eq + 1).split("[,;]");
+        for (int i = 0; i < parts.length
+                && i < toolsUsed.length; i++) {
+            try {
+                if (Double.parseDouble(parts[i].trim()) > 0) {
+                    toolsUsed[i] = true;
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
     }
 
     /** « ; filament_type = PLA;PETG », pas les clés voisines. */
@@ -274,19 +369,39 @@ final class GcodePreviewLogic {
     }
 
     private static void parseColors(String line, List<String> out) {
-        if (!out.isEmpty()) {
-            return;
-        }
         int eq = line.indexOf('=');
         if (eq < 0) {
             return;
         }
-        for (String part : line.substring(eq + 1).split(";")) {
+        List<String> found = new ArrayList<>();
+        for (String part : line.substring(eq + 1).split("[;,]")) {
             String color = part.trim();
             if (color.startsWith("#") && color.length() >= 7) {
-                out.add(color.substring(0, 7));
+                found.add(color.substring(0, 7));
             }
         }
+        // Le bloc de configuration final fait foi ; une ligne
+        // courte vue avant ne doit pas masquer la palette complète.
+        if (found.size() >= out.size() && !found.isEmpty()) {
+            out.clear();
+            out.addAll(found);
+        }
+    }
+
+    /** Rend une couleur sombre visible sur le fond sombre. */
+    static int visibleRgb(int rgb) {
+        int r = (rgb >> 16) & 0xFF;
+        int g = (rgb >> 8) & 0xFF;
+        int b = rgb & 0xFF;
+        double luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        if (luminance >= 72 || Math.max(r, Math.max(g, b)) >= 110) {
+            return rgb & 0xFFFFFF;
+        }
+        double mix = Math.min(0.72, (72 - luminance) / 110.0);
+        r = (int) Math.round(r + (185 - r) * mix);
+        g = (int) Math.round(g + (195 - g) * mix);
+        b = (int) Math.round(b + (215 - b) * mix);
+        return (r << 16) | (g << 8) | b;
     }
 
     /** Valeur du mot (X/Y/Z/E) dans une ligne G-code, ou null. */
@@ -341,12 +456,26 @@ final class GcodePreviewLogic {
         layer.count++;
     }
 
-    /** Garde un segment sur deux partout (mémoire bornée). */
+    /**
+     * Garde un segment sur deux par outil et par couche. Un pas
+     * global sur des objets alternés T0/T3 peut supprimer tout
+     * un outil ; le premier segment de chaque série est gardé.
+     */
     private static void downsample(Preview preview) {
         int kept = 0;
         for (Layer layer : preview.layers) {
             int write = 0;
-            for (int read = 0; read < layer.count; read += 2) {
+            int[] seenByTool = new int[preview.toolsUsed.length];
+            int previousTool = -1;
+            for (int read = 0; read < layer.count; read++) {
+                int tool = Math.min(layer.tools[read],
+                        seenByTool.length - 1);
+                int seen = seenByTool[tool]++;
+                if (seen % 2 != 0 && tool == previousTool) {
+                    previousTool = tool;
+                    continue;
+                }
+                previousTool = tool;
                 if (write != read) {
                     System.arraycopy(layer.segments, read * 4,
                             layer.segments, write * 4, 4);

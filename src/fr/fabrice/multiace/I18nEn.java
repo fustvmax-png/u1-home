@@ -22,6 +22,7 @@ final class I18nEn {
         part6(m);
         part7(m);
         part8(m);
+        part9(m);
         return m;
     }
 
@@ -857,6 +858,14 @@ final class I18nEn {
         m.put("l’imprimante ci-dessous.", "the printer below.");
         m.put("l’imprimante ni sur MakerWorld.", "the printer or on MakerWorld.");
         m.put("makerworld.com, ou laisse le champ vide ", "makerworld.com, or leave the field empty ");
+        m.put("STL : une couleur, sur T1. Choisis ta bobine.", "STL: one color, on T1. Choose your spool.");
+        m.put("Couleurs du plateau choisi. ", "Colors of the selected plate. ");
+        m.put("Choisis ta bobine pour chacune.", "Choose your spool for each one.");
+        m.put("Choisis une bobine ACE pour chaque couleur.", "Choose an ACE spool for each color.");
+        m.put(" : choisis une bobine ACE ", ": choose an ACE spool ");
+        m.put("pour chaque couleur.", "for each color.");
+        m.put("Couleurs du fichier. ", "File colors. ");
+        m.put("Couleurs comptées par plateau choisi.", "Colors counted per selected plate.");
         m.put("Mapping invalide : tête ", "Invalid mapping: toolhead ");
         m.put("Marron", "Brown");
         m.put("Matériau", "Material");
@@ -1599,5 +1608,59 @@ final class I18nEn {
         m.put("non lancés par prudence.","not started, to be safe.");
         m.put("Une impression est en cours","A print is running");
         m.put(" : chargement automatique refusé, ",": automatic loading refused, ");
+        m.put("Placer les objets sur le plateau","Place objects on the plate");
+        m.put("Vue dessus du plateau 270 x 270. ","Top view of the 270 x 270 plate. ");
+        m.put("Touche un objet et glisse-le. ","Touch an object and drag it. ");
+        m.put("Plateau 1 affiché : choisis un plateau ","Plate 1 shown: choose a plate ");
+        m.put("pour placer ses objets.","to place its objects.");
+        m.put("Le déplacement sera appliqué ","The move will be applied ");
+        m.put("à la reconversion avant tranchage.","when reconverting before slicing.");
+        m.put("Aucun objet sélectionné.","No object selected.");
+        m.put("Remettre les objets à leur place","Reset object positions");
+        m.put("⚠ Objets en collision : ","⚠ Objects colliding: ");
+        m.put("éloigne-les avant de trancher.","move them apart before slicing.");
+        m.put("⚠ Objet hors plateau 270 x 270.","⚠ Object outside the 270 x 270 plate.");
+        m.put("Placement modifié : appliqué ","Placement changed: applied ");
+        m.put("Placement d'origine.","Original placement.");
+        m.put("Plateau 270 : touche et glisse un objet","270 plate: touch and drag an object");
+        m.put("Objet ","Object ");
+        m.put("Têtes ou placement modifiés après conversion : reconvertis ","Toolheads or placement changed after conversion: reconvert ");
+    }
+
+    private static void part9(Map<String, String> m) {
+        m.put(" couleurs, choisis une bobine ACE ", " colors, choose an ACE spool ");
+        m.put("pour chaque couleur avant de trancher ", "for each color before slicing ");
+        m.put("(mode MultiACE virtuel).", "(virtual MultiACE mode).");
+        m.put("Préparation du plateau ", "Plate preparation ");
+        m.put("Tous les plateaux : ", "All plates: ");
+        m.put("chaque plateau est compté et tranché ", "each plate is counted and sliced ");
+        m.put("séparément, avec ses propres couleurs.", "separately, with its own colors.");
+        m.put("Ce plateau a ", "This plate has ");
+        m.put(" couleurs : mode MultiACE virtuel. ", " colors: virtual MultiACE mode. ");
+        m.put("Choisis une bobine ACE pour chaque ", "Choose an ACE spool for each ");
+        m.put("couleur ci-dessus ; les échanges de ", "color above; spool swaps ");
+        m.put("bobine seront insérés dans le G-code. ", "will be inserted into the G-code. ");
+        m.put("Fusion seulement si même bobine.", "Merging only for the same spool.");
+        m.put("Projet de ", "Project with ");
+        m.put(" couleurs, mais ce plateau n'en utilise que ", " colors, but this plate only uses ");
+        m.put(" : tranchage normal, sans fusion.", ": normal slicing, no merging.");
+        m.put(") dans le projet : le comptage se fait ", ") in the project: counting is done ");
+        m.put("par plateau choisi. Plateau de 4 couleurs ", "per selected plate. Plate with 4 colors ");
+        m.put("ou moins = tranchage normal ; plateau de ", "or fewer = normal slicing; plate with ");
+        m.put("plus de 4 couleurs = filaments virtuels ", "more than 4 colors = virtual filaments ");
+        m.put("MultiACE, bobine ACE à choisir pour ", "MultiACE, choose an ACE spool for ");
+        m.put("chaque couleur.", "each color.");
+        m.put("Échanges de bobines MultiACE", "MultiACE spool swaps");
+        m.put(" -> filament virtuel ", " -> virtual filament ");
+        m.put("STL : une couleur, sur T1. Choisis ta bobine.", "STL: one color, on T1. Choose your spool.");
+        m.put("Couleurs du plateau choisi. ", "Colors of the selected plate. ");
+        m.put("Choisis ta bobine pour chacune.", "Choose your spool for each one.");
+        m.put("Choisis une bobine ACE pour chaque couleur.", "Choose an ACE spool for each color.");
+        m.put(" : choisis une bobine ACE ", ": choose an ACE spool ");
+        m.put("pour chaque couleur.", "for each color.");
+        m.put("Couleurs du fichier. ", "File colors. ");
+        m.put("Couleurs comptées par plateau choisi.", "Colors counted per selected plate.");
+        m.put("Mapping invalide : tête ", "Invalid mapping: toolhead ");
+        m.put(" hors de 0..", " outside 0..");
     }
 }

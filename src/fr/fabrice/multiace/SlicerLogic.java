@@ -117,12 +117,22 @@ final class SlicerLogic {
             Arrays.asList("printable_area", "bed_exclude_area",
                     "print_compatible_printers", "compatible_printers",
                     "flush_volumes_matrix", "flush_volumes_vector",
-                    "extruder_offset", "extruder_colour",
                     "wipe_tower_x", "wipe_tower_y"));
+
+    /** Cles par extrudeur virtuel (profil U1 : listes de 4). */
+    private static final Set<String> PER_EXTRUDER_KEYS = new HashSet<>(
+            Arrays.asList("deretraction_speed", "extruder_colour",
+                    "extruder_offset", "long_retractions_when_cut",
+                    "max_layer_height", "min_layer_height",
+                    "nozzle_diameter", "retraction_distances_when_cut",
+                    "retraction_length", "retraction_minimum_travel",
+                    "retraction_speed", "travel_slope", "wipe",
+                    "wipe_distance", "z_hop", "z_hop_types",
+                    "default_filament_profile"));
 
     /**
      * Prepare la copie embed. printer/process/filament : JSON des
-     * assets orca_profiles. extruderCount 1..4.
+     * assets orca_profiles. extruderCount 1..16 (virtuel MultiACE).
      */
     private interface StreamOpener {
         InputStream open() throws IOException;
@@ -202,7 +212,8 @@ final class SlicerLogic {
             int extruderCount) {
         EmbedResult result = new EmbedResult();
         try {
-            int count = Math.max(1, Math.min(4, extruderCount));
+            int count = Math.max(1, Math.min(
+                    MultiColorLogic.MAX_VIRTUAL, extruderCount));
             result.extruderCount = count;
             Map<String, Object> printer = jsonMap(printerJson);
             Map<String, Object> process = jsonMap(processJson);
@@ -524,7 +535,8 @@ final class SlicerLogic {
             }
             // Rallonger seulement (jamais tronquer la liste auteur) pour
             // les cles par filament reconnaissables.
-            if (list.size() < count && (key.startsWith("filament_")
+            if (list.size() < count && (PER_EXTRUDER_KEYS.contains(key)
+                    || key.startsWith("filament_")
                     || key.contains("temperature") || key.contains("temp")
                     || key.startsWith("fan_") || key.contains("pressure")
                     || key.contains("retract") || key.contains("cooling")
@@ -559,6 +571,18 @@ final class SlicerLogic {
                     config.put(e.getKey(), list);
                 }
             }
+        }
+        if (count > 1 && !config.containsKey("flush_volumes_matrix")) {
+            List<Object> matrix = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                for (int j = 0; j < count; j++) {
+                    matrix.add(i == j ? "0" : "140");
+                }
+            }
+            config.put("flush_volumes_matrix", matrix);
+            List<Object> vector = new ArrayList<>();
+            for (int i = 0; i < count * 2; i++) vector.add("140");
+            config.put("flush_volumes_vector", vector);
         }
         normalizeMatrix(config, "flush_volumes_matrix", count * count);
         normalizeMatrix(config, "flush_volumes_vector", count * 2);

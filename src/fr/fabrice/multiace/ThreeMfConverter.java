@@ -20,6 +20,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.zip.ZipFile;
+import java.util.Enumeration;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -66,6 +68,18 @@ final class ThreeMfConverter {
         List<Integer> usedSourceFilaments = new ArrayList<>();
     }
 
+    /** Objet placé sur un plateau, bornes locales 270 x 270. */
+    static final class ObjectPlacement {
+        int itemIndex;
+        String objectId = "";
+        String name = "";
+        int plateIndex;
+        double minX;
+        double minY;
+        double maxX;
+        double maxY;
+    }
+
     static final class Summary {
         boolean ok;
         String error = "";
@@ -73,6 +87,7 @@ final class ThreeMfConverter {
         String processName = "";
         int plateCount = 1;
         List<PlateInfo> plates = new ArrayList<>();
+        List<ObjectPlacement> placements = new ArrayList<>();
         List<Filament> filaments = new ArrayList<>();
         int sourceFilamentCount;
         List<Integer> removedUnusedFilaments = new ArrayList<>();
@@ -84,6 +99,7 @@ final class ThreeMfConverter {
         boolean hasAuthorProfile;
         boolean alreadyU1;
         boolean hasPaint;
+        boolean detailedAnalysis = true;
         double boundsWidthMm;
         double boundsDepthMm;
         boolean outOfBed;
@@ -170,6 +186,14 @@ final class ThreeMfConverter {
         List<String> removedKeys = new ArrayList<>();
     }
 
+    interface ProgressListener { void onProgress(int percent); }
+
+    /** Résumé + miniatures plateaux, lus en une seule passe ZIP. */
+    static final class Analysis {
+        Summary summary;
+        final Map<Integer, byte[]> platePngs = new java.util.TreeMap<>();
+    }
+
     // ------------------------------------------------------------------
     // Constantes
     // ------------------------------------------------------------------
@@ -226,7 +250,8 @@ final class ThreeMfConverter {
     // courant doit être celui qui contient réellement la peinture,
     // les composants et les extrudeurs qui suivent.
     private static final Pattern GEOMETRY_TAG = Pattern.compile(
-            "<(?:object|component|metadata|triangle|item)\\b[^>]*>",
+            "<(?:object|component|metadata|triangle|item|vertex"
+                    + "|basematerials|base|colorgroup|color)\\b[^>]*>",
             Pattern.CASE_INSENSITIVE);
 
     // ------------------------------------------------------------------
@@ -253,17 +278,66 @@ final class ThreeMfConverter {
         if (file == null || !file.isFile() || file.length() == 0) {
             return failedSummary(I18n.t("Fichier vide ou introuvable."));
         }
+        return analyzeDetailed(file, null).summary;
+    }
+
+    /**
+     * Une seule passe sur le ZIP : résumé, géométrie et miniatures
+     * plateaux ensemble (avant : analyse + 2 relectures complètes
+     * pour les miniatures, soit 3 décompressions d'un gros fichier).
+     * Progression 0-100 d'après la taille décompressée totale lue
+     * dans le répertoire central du ZIP, sans décompresser.
+     */
+    static Analysis analyzeDetailed(File file, ProgressListener listener) {
+        Analysis analysis = new Analysis();
+        if (file == null || !file.isFile() || file.length() == 0) {
+            analysis.summary = failedSummary(
+                    I18n.t("Fichier vide ou introuvable."));
+            return analysis;
+        }
         final File source = file;
-        return analyze(new StreamOpener() {
-            @Override public InputStream open() throws IOException {
-                return new BufferedInputStream(new FileInputStream(source));
-            }
-        });
+        long total = zipUncompressedTotal(source);
+        try {
+            Parsed parsed = parse(new StreamOpener() {
+                @Override public InputStream open() throws IOException {
+                    return new BufferedInputStream(
+                            new FileInputStream(source), 256 * 1024);
+                }
+            }, total, listener);
+            analysis.platePngs.putAll(parsed.platePngs);
+            analysis.summary = parsed.error != null
+                    ? failedSummary(parsed.error)
+                    : buildSummary(parsed, null, null);
+        } catch (OutOfMemoryError e) {
+            analysis.summary = failedSummary(tooBigMessage());
+        } catch (Throwable t) {
+            analysis.summary = failedSummary(
+                    I18n.t("Fichier 3MF illisible : ") + message(t));
+        }
+        if (listener != null) listener.onProgress(100);
+        return analysis;
+    }
+
+    private static long zipUncompressedTotal(File file) {
+        try {
+            ZipFile zip = new ZipFile(file);
+            try {
+                long total = 0;
+                Enumeration<? extends ZipEntry> entries = zip.entries();
+                while (entries.hasMoreElements()) {
+                    long size = entries.nextElement().getSize();
+                    if (size > 0) total += size;
+                }
+                return total;
+            } finally { zip.close(); }
+        } catch (Throwable ignored) {
+            return 0;
+        }
     }
 
     private static Summary analyze(StreamOpener opener) {
         try {
-            Parsed parsed = parse(opener);
+            Parsed parsed = parse(opener, 0, null);
             if (parsed.error != null) {
                 return failedSummary(parsed.error);
             }
@@ -285,6 +359,35 @@ final class ThreeMfConverter {
      * sans doublon, chaque filament va dans le slot de sa tête.
      */
     static Result convert(byte[] data, int[] filamentToHead) {
+        return convert(data, filamentToHead, null);
+    }
+
+    static Result convert(byte[] data, int[] filamentToHead,
+            double[][] placementOffsets) {
+        return convertInternal(data, filamentToHead,
+                placementOffsets, false, null);
+    }
+
+    /**
+     * Conversion vers des slots virtuels (v10.3) : valeurs
+     * 0..15, doublons fusionnés (même bobine ACE seulement,
+     * décidé par MultiColorLogic), aucun plafond à 4.
+     */
+    static Result convertToSlots(byte[] data, int[] filamentToSlot,
+            double[][] placementOffsets) {
+        return convertToSlots(data, filamentToSlot, placementOffsets, null);
+    }
+
+    /** representatives[slot] = filament compact donnant couleur/temp. */
+    static Result convertToSlots(byte[] data, int[] filamentToSlot,
+            double[][] placementOffsets, int[] representatives) {
+        return convertInternal(data, filamentToSlot,
+                placementOffsets, true, representatives);
+    }
+
+    private static Result convertInternal(byte[] data,
+            int[] filamentToHead, double[][] placementOffsets,
+            boolean slotMode, int[] representatives) {
         Result result = new Result();
         if (data == null || data.length == 0) {
             result.error = I18n.t("Fichier vide.");
@@ -297,7 +400,8 @@ final class ThreeMfConverter {
                 @Override public InputStream open() {
                     return new ByteArrayInputStream(data);
                 }
-            }, out, filamentToHead, result);
+            }, out, filamentToHead, placementOffsets, result,
+                    slotMode, representatives);
             if (result.ok) {
                 result.data = out.toByteArray();
             }
@@ -318,6 +422,33 @@ final class ThreeMfConverter {
      */
     static Result convert(File source, File destination,
             int[] filamentToHead) {
+        return convert(source, destination, filamentToHead, null);
+    }
+
+    static Result convert(File source, File destination,
+            int[] filamentToHead, double[][] placementOffsets) {
+        return convertFileInternal(source, destination,
+                filamentToHead, placementOffsets, false, null);
+    }
+
+    /** Conversion fichier vers slots virtuels, voir convertToSlots. */
+    static Result convertFileToSlots(File source, File destination,
+            int[] filamentToSlot, double[][] placementOffsets) {
+        return convertFileToSlots(source, destination, filamentToSlot,
+                placementOffsets, null);
+    }
+
+    static Result convertFileToSlots(File source, File destination,
+            int[] filamentToSlot, double[][] placementOffsets,
+            int[] representatives) {
+        return convertFileInternal(source, destination,
+                filamentToSlot, placementOffsets, true, representatives);
+    }
+
+    private static Result convertFileInternal(File source,
+            File destination, int[] filamentToHead,
+            double[][] placementOffsets, boolean slotMode,
+            int[] representatives) {
         Result result = new Result();
         if (source == null || !source.isFile() || source.length() == 0) {
             result.error = I18n.t("Fichier vide ou introuvable.");
@@ -340,7 +471,8 @@ final class ThreeMfConverter {
                         return new BufferedInputStream(
                                 new FileInputStream(src));
                     }
-                }, out, filamentToHead, result);
+                }, out, filamentToHead, placementOffsets, result,
+                        slotMode, representatives);
             } finally {
                 out.close();
             }
@@ -407,27 +539,28 @@ final class ThreeMfConverter {
     }
 
     private static void convert(StreamOpener opener, OutputStream out,
-            int[] filamentToHead, Result result) throws IOException {
-        Parsed parsed = parse(opener);
+            int[] filamentToHead, double[][] placementOffsets,
+            Result result, boolean slotMode, int[] representatives) throws IOException {
+        Parsed parsed = parse(opener, 0, null);
         if (parsed.error != null) {
             result.error = parsed.error;
             result.summary = failedSummary(parsed.error);
             return;
         }
         int count = parsed.filaments.size();
-        String mappingError = validateMapping(filamentToHead, count);
+        String mappingError = validateMapping(filamentToHead, count, slotMode);
         if (mappingError != null) {
             result.error = mappingError;
             result.summary = buildSummary(parsed, null, null);
             return;
         }
-        SlotPlan plan = plan(parsed, filamentToHead);
+        SlotPlan plan = plan(parsed, filamentToHead, slotMode, representatives);
         if (!plan.identityEffective && parsed.modelSettingsTooLarge) {
             result.error = I18n.t("Les réglages par pièce de ce modèle sont ")
                     + I18n.t("trop gros pour changer les têtes sur le téléphone. ")
                     + I18n.t("Garde les têtes du fichier ou convertis-le sur ")
                     + I18n.t("un ordinateur.");
-            result.summary = buildSummary(parsed, filamentToHead, null);
+            result.summary = buildSummary(parsed, filamentToHead, null, slotMode, representatives);
             return;
         }
         List<Filament> finalFilaments = finalFilaments(parsed, plan);
@@ -482,8 +615,13 @@ final class ThreeMfConverter {
                         && ze.getName().equals(parsed.contentTypesName)) {
                     zip.write(contentTypesBytes);
                 } else if (norm.endsWith(".model")
-                        && !plan.identityEffective) {
-                    copyModelRemappingPaint(zin, zip, plan, buffer);
+                        && (!plan.identityEffective
+                                || hasPlacementOffsets(
+                                        placementOffsets))) {
+                    copyModelTransforming(zin, zip, plan,
+                            norm.equals(parsed.mainModelEntry)
+                                    ? placementOffsets : null,
+                            buffer);
                 } else {
                     int read;
                     while ((read = zin.read(buffer)) > 0) {
@@ -504,7 +642,7 @@ final class ThreeMfConverter {
         result.ok = true;
         result.error = "";
         result.removedKeys = removedKeys;
-        result.summary = buildSummary(parsed, filamentToHead, removedKeys);
+        result.summary = buildSummary(parsed, filamentToHead, removedKeys, slotMode, representatives);
     }
 
     // ------------------------------------------------------------------
@@ -527,6 +665,12 @@ final class ThreeMfConverter {
         String modelSettingsText;
         boolean modelSettingsTooLarge;
         String sliceInfoText;
+        Map<Integer, String> plateJsonByPlate = new java.util.TreeMap<>();
+        Map<Integer, byte[]> platePngs = new java.util.TreeMap<>();
+        Map<String, List<String>> materialColorsByGroup =
+                new LinkedHashMap<>();
+        Map<String, Set<String>> materialRefsByObject =
+                new LinkedHashMap<>();
         String contentTypesName;
         String contentTypesText;
         List<Filament> allFilaments = new ArrayList<>();
@@ -557,6 +701,11 @@ final class ThreeMfConverter {
         double rawMaxY = Double.NEGATIVE_INFINITY;
         List<double[]> translations = new ArrayList<>();
         boolean complexTransform;
+        Map<String, double[]> boundsByObject = new LinkedHashMap<>();
+        Map<String, List<Object[]>> componentsByObject =
+                new LinkedHashMap<>();
+        List<Object[]> items = new ArrayList<>();
+        boolean detailed = true;
     }
 
     /**
@@ -565,7 +714,8 @@ final class ThreeMfConverter {
      * .model est scannée par morceaux (bornes, peinture, items) puis
      * jetée ; tout le reste est lu et jeté par tampons de 64 Ko.
      */
-    private static Parsed parse(StreamOpener opener) {
+    private static Parsed parse(StreamOpener opener, long totalBytes,
+            ProgressListener listener) {
         Parsed parsed = new Parsed();
         boolean hasModel = false;
         try {
@@ -573,7 +723,8 @@ final class ThreeMfConverter {
             try {
                 long total = 0;
                 ZipEntry ze;
-                byte[] buffer = new byte[BUFFER_BYTES];
+                byte[] buffer = new byte[256 * 1024];
+                int lastPercent = -1;
                 while ((ze = zip.getNextEntry()) != null) {
                     if (ze.isDirectory()) {
                         continue;
@@ -587,17 +738,12 @@ final class ThreeMfConverter {
                     if (isModel) {
                         hasModel = true;
                     }
-                    int captureCap = -1;
+                    int captureCap = captureCap(norm);
                     if (norm.equals("metadata/project_settings.config")) {
                         parsed.settingsEntryName = entry.name;
-                        captureCap = MAX_CONFIG_BYTES;
                     } else if (norm.equals(
                             "metadata/model_settings.config")) {
                         parsed.modelSettingsName = entry.name;
-                        captureCap = MAX_MODEL_SETTINGS_BYTES;
-                    } else if (norm.equals("metadata/slice_info.config")
-                            || norm.equals("[content_types].xml")) {
-                        captureCap = 1024 * 1024;
                     }
                     ByteArrayOutputStream captured = captureCap >= 0
                             ? new ByteArrayOutputStream() : null;
@@ -615,6 +761,14 @@ final class ThreeMfConverter {
                                     + I18n.t("allégée ou un ordinateur.");
                             return parsed;
                         }
+                        if (listener != null && totalBytes > 0) {
+                            int percent = (int) Math.min(99,
+                                    total * 100 / totalBytes);
+                            if (percent != lastPercent) {
+                                lastPercent = percent;
+                                listener.onProgress(percent);
+                            }
+                        }
                         if (scanner != null) {
                             scanner.feed(buffer, read);
                         }
@@ -631,42 +785,8 @@ final class ThreeMfConverter {
                         scanner.finish();
                     }
                     if (captureCap >= 0) {
-                        String text = captured == null ? null
-                                : new String(captured.toByteArray(),
-                                        StandardCharsets.UTF_8);
-                        if (norm.equals(
-                                "metadata/project_settings.config")) {
-                            if (text == null) {
-                                parsed.settings = null;
-                                parsed.settingsUnreadable = true;
-                            } else {
-                                try {
-                                    Object json = MiniJson.parse(text);
-                                    if (json instanceof Map) {
-                                        @SuppressWarnings("unchecked")
-                                        Map<String, Object> map =
-                                                (Map<String, Object>) json;
-                                        parsed.settings = map;
-                                        parsed.settingsUnreadable = false;
-                                    } else {
-                                        parsed.settingsUnreadable = true;
-                                    }
-                                } catch (RuntimeException e) {
-                                    parsed.settingsUnreadable = true;
-                                }
-                            }
-                        } else if (norm.equals(
-                                "metadata/model_settings.config")) {
-                            parsed.modelSettingsText = text;
-                            parsed.modelSettingsTooLarge =
-                                    captureOverflow;
-                        } else if (norm.equals(
-                                "metadata/slice_info.config")) {
-                            parsed.sliceInfoText = text;
-                        } else {
-                            parsed.contentTypesName = entry.name;
-                            parsed.contentTypesText = text;
-                        }
+                        processCaptured(parsed, norm, entry.name,
+                                captured, captureOverflow);
                     }
                 }
             } finally {
@@ -691,9 +811,188 @@ final class ThreeMfConverter {
             return parsed;
         }
         parsed.allFilaments = extractFilaments(parsed.settings);
+        applyInferredFilamentColors(parsed);
         detectUsedFilaments(parsed);
         finishGeometry(parsed);
         return parsed;
+    }
+
+
+    private static int captureCap(String norm) {
+        if (norm.equals("metadata/project_settings.config")) {
+            return MAX_CONFIG_BYTES;
+        }
+        if (norm.equals("metadata/model_settings.config")) {
+            return MAX_MODEL_SETTINGS_BYTES;
+        }
+        if (norm.equals("metadata/slice_info.config")
+                || norm.equals("[content_types].xml")
+                || (norm.startsWith("metadata/plate_")
+                        && norm.endsWith(".json"))) {
+            return 1024 * 1024;
+        }
+        if (platePngIndex(norm) >= 0) {
+            return 8 * 1024 * 1024;
+        }
+        return -1;
+    }
+
+    private static void processCaptured(Parsed parsed, String norm,
+            String entryName, ByteArrayOutputStream captured,
+            boolean captureOverflow) {
+        if (platePngIndex(norm) >= 0) {
+            if (captured != null) {
+                parsed.platePngs.put(platePngIndex(norm),
+                        captured.toByteArray());
+            }
+            return;
+        }
+        String text = captured == null ? null
+                : new String(captured.toByteArray(),
+                        StandardCharsets.UTF_8);
+        if (norm.equals("metadata/project_settings.config")) {
+            if (text == null) {
+                parsed.settings = null;
+                parsed.settingsUnreadable = true;
+            } else {
+                try {
+                    Object json = MiniJson.parse(text);
+                    if (json instanceof Map) {
+                        @SuppressWarnings("unchecked")
+                        Map<String, Object> map = (Map<String, Object>) json;
+                        parsed.settings = map;
+                        parsed.settingsUnreadable = false;
+                    } else {
+                        parsed.settingsUnreadable = true;
+                    }
+                } catch (RuntimeException e) {
+                    parsed.settingsUnreadable = true;
+                }
+            }
+        } else if (norm.equals("metadata/model_settings.config")) {
+            parsed.modelSettingsText = text;
+            parsed.modelSettingsTooLarge = captureOverflow;
+        } else if (norm.equals("metadata/slice_info.config")) {
+            parsed.sliceInfoText = text;
+        } else if (norm.startsWith("metadata/plate_")
+                && norm.endsWith(".json")) {
+            if (text != null) {
+                String digits = norm.substring(15, norm.length() - 5);
+                try {
+                    parsed.plateJsonByPlate.put(
+                            Integer.parseInt(digits), text);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        } else {
+            parsed.contentTypesName = entryName;
+            parsed.contentTypesText = text;
+        }
+    }
+
+    /**
+     * Chemin rapide (anciennes versions) : lecture sélective via le
+     * répertoire central du ZIP. Seules les configs et miniatures
+     * sont décompressées ; la géométrie .model lourde n'est même
+     * pas touchée. L'analyse couleurs/plateaux/peinture complète
+     * (analyzeDetailed) se fait ensuite, seulement si nécessaire,
+     * en arrière-plan et en cache côté écran.
+     */
+    static Analysis analyzeFast(File file) {
+        Analysis analysis = new Analysis();
+        if (file == null || !file.isFile() || file.length() == 0) {
+            analysis.summary = failedSummary(
+                    I18n.t("Fichier vide ou introuvable."));
+            return analysis;
+        }
+        Parsed parsed = new Parsed();
+        parsed.detailed = false;
+        boolean hasModel = false;
+        try {
+            ZipFile zip = new ZipFile(file);
+            try {
+                Enumeration<? extends ZipEntry> entries = zip.entries();
+                while (entries.hasMoreElements()) {
+                    ZipEntry ze = entries.nextElement();
+                    if (ze.isDirectory()) continue;
+                    Entry entry = new Entry();
+                    entry.name = ze.getName();
+                    entry.time = ze.getTime();
+                    parsed.entries.add(entry);
+                    String norm = normalizePath(entry.name);
+                    if (norm.endsWith(".model")) hasModel = true;
+                    int cap = captureCap(norm);
+                    if (cap < 0) continue;
+                    if (norm.equals("metadata/project_settings.config")) {
+                        parsed.settingsEntryName = entry.name;
+                    } else if (norm.equals(
+                            "metadata/model_settings.config")) {
+                        parsed.modelSettingsName = entry.name;
+                    }
+                    ByteArrayOutputStream captured =
+                            new ByteArrayOutputStream();
+                    boolean overflow = false;
+                    InputStream in = new BufferedInputStream(
+                            zip.getInputStream(ze), 256 * 1024);
+                    try {
+                        byte[] buffer = new byte[256 * 1024];
+                        int read;
+                        while ((read = in.read(buffer)) > 0) {
+                            if (!overflow) {
+                                if (captured.size() + read > cap) {
+                                    overflow = true;
+                                    captured = null;
+                                } else {
+                                    captured.write(buffer, 0, read);
+                                }
+                            }
+                        }
+                    } finally { in.close(); }
+                    processCaptured(parsed, norm, entry.name,
+                            captured, overflow);
+                }
+            } finally { zip.close(); }
+        } catch (OutOfMemoryError e) {
+            analysis.summary = failedSummary(tooBigMessage());
+            return analysis;
+        } catch (Throwable t) {
+            analysis.summary = failedSummary(I18n.t(
+                    "Archive 3MF invalide ou corrompue (")
+                    + message(t) + ").");
+            return analysis;
+        }
+        if (parsed.entries.isEmpty() || !hasModel) {
+            analysis.summary = failedSummary(I18n.t(
+                    "Ce fichier ne ressemble pas à un 3MF")
+                    + I18n.t(" (aucun modèle 3D trouvé)."));
+            return analysis;
+        }
+        parsed.allFilaments = extractFilaments(parsed.settings);
+        applyInferredFilamentColors(parsed);
+        // Rapide : tous les filaments déclarés, aucune couleur
+        // masquée ; le tri des inutilisés attend l'analyse complète.
+        parsed.filaments = new ArrayList<>(parsed.allFilaments);
+        for (Filament f : parsed.allFilaments) {
+            parsed.usedFilamentIndexes.add(f.sourceIndex);
+        }
+        analysis.platePngs.putAll(parsed.platePngs);
+        analysis.summary = buildSummary(parsed, null, null);
+        return analysis;
+    }
+
+    /** Metadata/plate_N.png -> N-1, sinon -1. */
+    private static int platePngIndex(String norm) {
+        if (!norm.startsWith("metadata/plate_")
+                || !norm.endsWith(".png")) return -1;
+        String digits = norm.substring(15, norm.length() - 4);
+        if (digits.isEmpty()) return -1;
+        for (int i = 0; i < digits.length(); i++) {
+            if (!Character.isDigit(digits.charAt(i))) return -1;
+        }
+        try {
+            int n = Integer.parseInt(digits);
+            return n > 0 ? n - 1 : -1;
+        } catch (NumberFormatException e) { return -1; }
     }
 
     /**
@@ -708,6 +1007,9 @@ final class ThreeMfConverter {
         private final StringBuilder pending = new StringBuilder();
         private final String entryName;
         private String currentObjectKey = "";
+        private String currentMaterialGroup = "";
+        private String currentObjectPid = "";
+        private String currentObjectPindex = "";
 
         GeometryScanner(Parsed parsed, String norm) {
             this.parsed = parsed;
@@ -746,69 +1048,50 @@ final class ThreeMfConverter {
             }
         }
 
+        // Scan manuel sans regex ni toLowerCase par balise : sur un
+        // gros modèle (millions de vertex/triangle), l'ancien scan
+        // regex + allocation par balise bloquait la lecture.
         private void scan(String text) {
-            if (containsIgnoreCase(text, "paint_color")
-                    || containsIgnoreCase(text, "mmu_segmentation")) {
-                parsed.hasPaint = true;
-                parsed.hasPaintColor = true;
-            } else if (!parsed.hasPaint
-                    && containsIgnoreCase(text, "paint_supports")) {
-                parsed.hasPaint = true;
-            }
-            // Ordre du fichier impératif : un morceau de 64 Ko peut
-            // contenir plusieurs objets ; scanner d'abord tous les
-            // <object> puis toute la peinture attribuerait les
-            // couleurs au dernier objet vu (bug 10.2 : 4 couleurs
-            // réduites à 1 par le filtre plateau).
-            Matcher tagMatcher = GEOMETRY_TAG.matcher(text);
-            while (tagMatcher.find()) {
-                String tag = tagMatcher.group();
-                String lower = tag.toLowerCase(Locale.ROOT);
-                if (lower.startsWith("<object")) {
-                    String id = attr(tag, "id");
-                    if (id != null && !id.isEmpty()) {
-                        currentObjectKey = entryName + "#" + id;
+            int length = text.length();
+            int pos = 0;
+            while (pos < length) {
+                int lt = text.indexOf('<', pos);
+                if (lt < 0) break;
+                int gt = text.indexOf('>', lt);
+                if (gt < 0) break;
+                pos = gt + 1;
+                int name = lt + 1;
+                if (name < gt && (text.charAt(name) == '/'
+                        || text.charAt(name) == '?'
+                        || text.charAt(name) == '!')) {
+                    continue;
+                }
+                if (region(text, name, "vertex")) {
+                    Double x = attrNumberIn(text, lt, gt, "x");
+                    Double y = attrNumberIn(text, lt, gt, "y");
+                    if (x != null && y != null) {
+                        Double z = attrNumberIn(text, lt, gt, "z");
+                        addVertex(x, y, z == null ? 0 : z);
                     }
-                    Matcher extruder = EXTRUDER_ATTR.matcher(tag);
-                    if (extruder.find()) {
-                        addGeometryExtruder(extruder.group(1) != null
-                                ? extruder.group(1)
-                                : extruder.group(2));
+                } else if (region(text, name, "triangle")) {
+                    // Cas courant : ni peinture ni matériau, rien à
+                    // retenir, aucun substring alloué.
+                    if (!containsIn(text, lt, gt, "paint")
+                            && !containsIn(text, lt, gt, "pid")) {
+                        continue;
                     }
-                } else if (lower.startsWith("<component")) {
-                    String id = attr(tag, "objectid");
-                    if (id == null) {
-                        id = attr(tag, "object_id");
+                    String tag = text.substring(lt, gt + 1);
+                    if (containsIgnoreCase(tag, "paint_color")
+                            || containsIgnoreCase(tag,
+                                    "mmu_segmentation")) {
+                        parsed.hasPaint = true;
+                        parsed.hasPaintColor = true;
                     }
-                    if (id != null && !id.isEmpty()) {
-                        String path = attr(tag, "p:path");
-                        if (path == null) {
-                            path = attr(tag, "path");
-                        }
-                        String child = (path == null || path.isEmpty()
-                                ? entryName : normalizePath(path))
-                                + "#" + id;
-                        parsed.referencedObjectKeys.add(child);
-                        if (!currentObjectKey.isEmpty()) {
-                            Set<String> children =
-                                    parsed.componentChildrenByObject
-                                            .get(currentObjectKey);
-                            if (children == null) {
-                                children = new TreeSet<>();
-                                parsed.componentChildrenByObject.put(
-                                        currentObjectKey, children);
-                            }
-                            children.add(child);
-                        }
-                    }
-                } else if (lower.startsWith("<metadata")) {
-                    Matcher metadata = EXTRUDER_METADATA.matcher(tag);
-                    if (metadata.find()) {
-                        addGeometryExtruder(metadata.group(1) != null
-                                ? metadata.group(1)
-                                : metadata.group(2));
-                    }
-                } else if (lower.startsWith("<triangle")) {
+                    String pid = attr(tag, "pid");
+                    if (pid == null) pid = currentObjectPid;
+                    addMaterialRef(pid, attr(tag, "p1"));
+                    addMaterialRef(pid, attr(tag, "p2"));
+                    addMaterialRef(pid, attr(tag, "p3"));
                     Matcher paint = PAINT_ATTR.matcher(tag);
                     while (paint.find()) {
                         String value = paint.group(1) != null
@@ -828,7 +1111,98 @@ final class ThreeMfConverter {
                             all.addAll(states);
                         }
                     }
-                } else if (lower.startsWith("<item") && mainModel) {
+                } else if (region(text, name, "object")) {
+                    String tag = text.substring(lt, gt + 1);
+                    if (containsIgnoreCase(tag, "paint_supports")) {
+                        parsed.hasPaint = true;
+                    }
+                    currentObjectPid = attr(tag, "pid");
+                    currentObjectPindex = attr(tag, "pindex");
+                    String id = attr(tag, "id");
+                    if (id != null && !id.isEmpty()) {
+                        currentObjectKey = entryName + "#" + id;
+                    }
+                    Matcher extruder = EXTRUDER_ATTR.matcher(tag);
+                    if (extruder.find()) {
+                        addGeometryExtruder(extruder.group(1) != null
+                                ? extruder.group(1)
+                                : extruder.group(2));
+                    }
+                    addMaterialRef(currentObjectPid,
+                            currentObjectPindex);
+                } else if (region(text, name, "component")) {
+                    String tag = text.substring(lt, gt + 1);
+                    String id = attr(tag, "objectid");
+                    if (id == null) id = attr(tag, "object_id");
+                    if (id != null && !id.isEmpty()) {
+                        String path = attr(tag, "p:path");
+                        if (path == null) path = attr(tag, "path");
+                        String child = (path == null || path.isEmpty()
+                                ? entryName : normalizePath(path))
+                                + "#" + id;
+                        parsed.referencedObjectKeys.add(child);
+                        if (!currentObjectKey.isEmpty()) {
+                            Set<String> children =
+                                    parsed.componentChildrenByObject
+                                            .get(currentObjectKey);
+                            if (children == null) {
+                                children = new TreeSet<>();
+                                parsed.componentChildrenByObject.put(
+                                        currentObjectKey, children);
+                            }
+                            children.add(child);
+                        }
+                        if (!currentObjectKey.isEmpty()) {
+                            List<Object[]> comps =
+                                    parsed.componentsByObject.get(
+                                            currentObjectKey);
+                            if (comps == null) {
+                                comps = new ArrayList<>();
+                                parsed.componentsByObject.put(
+                                        currentObjectKey, comps);
+                            }
+                            comps.add(new Object[] {child,
+                                    parseTransform(attr(tag,
+                                            "transform"))});
+                        }
+                    }
+                } else if (region(text, name, "metadata")) {
+                    String tag = text.substring(lt, gt + 1);
+                    if (containsIgnoreCase(tag, "paint_supports")) {
+                        parsed.hasPaint = true;
+                    }
+                    Matcher metadata = EXTRUDER_METADATA.matcher(tag);
+                    if (metadata.find()) {
+                        addGeometryExtruder(metadata.group(1) != null
+                                ? metadata.group(1)
+                                : metadata.group(2));
+                    }
+                } else if (region(text, name, "basematerials")
+                        || region(text, name, "colorgroup")) {
+                    String tag = text.substring(lt, gt + 1);
+                    String id = attr(tag, "id");
+                    currentMaterialGroup = id == null ? ""
+                            : entryName + "|" + id;
+                    if (!currentMaterialGroup.isEmpty()
+                            && !parsed.materialColorsByGroup
+                                    .containsKey(currentMaterialGroup)) {
+                        parsed.materialColorsByGroup.put(
+                                currentMaterialGroup,
+                                new ArrayList<String>());
+                    }
+                } else if (region(text, name, "base")
+                        || region(text, name, "color")) {
+                    String tag = text.substring(lt, gt + 1);
+                    String color = attr(tag, "displaycolor");
+                    if (color == null) color = attr(tag, "display_color");
+                    if (color == null) color = attr(tag, "color");
+                    List<String> colors = parsed.materialColorsByGroup
+                            .get(currentMaterialGroup);
+                    if (colors != null && color != null) {
+                        colors.add(normalizeColor(color));
+                    }
+                } else if (region(text, name, "item") && mainModel) {
+                    String tag = text.substring(lt, gt + 1);
                     String objectId = attr(tag, "objectid");
                     if (objectId == null) {
                         objectId = attr(tag, "object_id");
@@ -837,52 +1211,107 @@ final class ThreeMfConverter {
                         parsed.referencedObjectKeys.add(
                                 entryName + "#" + objectId);
                     }
-                    String transform = attr(tag, "transform");
-                    if (transform == null) {
-                        parsed.translations.add(new double[] {0, 0});
-                        continue;
+                    double[] matrix = parseTransform(
+                            attr(tag, "transform"));
+                    parsed.items.add(new Object[] {
+                            objectId == null ? "" : objectId,
+                            entryName, matrix});
+                    parsed.translations.add(
+                            new double[] {matrix[9], matrix[10]});
+                    for (int i = 0; i < 9; i++) {
+                        double identity = i % 4 == 0 ? 1 : 0;
+                        if (Math.abs(matrix[i] - identity) > 1e-4) {
+                            parsed.complexTransform = true;
+                        }
                     }
-                    String[] parts = transform.trim().split("\\s+");
-                    if (parts.length != 12) {
-                        parsed.complexTransform = true;
-                        parsed.translations.add(new double[] {0, 0});
-                        continue;
-                    }
+                }
+            }
+        }
+
+        private static boolean region(String text, int at, String name) {
+            return text.regionMatches(true, at, name, 0, name.length());
+        }
+
+        private static boolean containsIn(String text, int from, int to,
+                String needle) {
+            int max = to - needle.length();
+            for (int i = from; i <= max; i++) {
+                if (text.regionMatches(true, i, needle, 0,
+                        needle.length())) return true;
+            }
+            return false;
+        }
+
+        /** Valeur numérique d'un attribut dans text[from..to], sans regex. */
+        private static Double attrNumberIn(String text, int from, int to,
+                String name) {
+            for (int i = from; i < to; i++) {
+                if ((text.charAt(i) == ' ' || text.charAt(i) == '\t')
+                        && text.regionMatches(true, i + 1, name, 0,
+                                name.length())) {
+                    int j = i + 1 + name.length();
+                    while (j < to && (text.charAt(j) == ' '
+                            || text.charAt(j) == '\t')) j++;
+                    if (j >= to || text.charAt(j) != '=') continue;
+                    j++;
+                    while (j < to && (text.charAt(j) == ' '
+                            || text.charAt(j) == '\t')) j++;
+                    if (j >= to || (text.charAt(j) != '"'
+                            && text.charAt(j) != '\'')) continue;
+                    char quote = text.charAt(j++);
+                    int start = j;
+                    while (j < to && text.charAt(j) != quote) j++;
                     try {
-                        double[] m = new double[12];
-                        for (int i = 0; i < 12; i++) {
-                            m[i] = Double.parseDouble(parts[i]);
-                        }
-                        double[] identity =
-                                {1, 0, 0, 0, 1, 0, 0, 0, 1};
-                        for (int i = 0; i < 9; i++) {
-                            if (Math.abs(m[i] - identity[i]) > 1e-4) {
-                                parsed.complexTransform = true;
-                            }
-                        }
-                        parsed.translations.add(
-                                new double[] {m[9], m[10]});
+                        return Double.parseDouble(
+                                text.substring(start, j));
                     } catch (NumberFormatException e) {
-                        parsed.complexTransform = true;
-                        parsed.translations.add(new double[] {0, 0});
+                        return null;
                     }
                 }
             }
-            if (vertices) {
-                Matcher vm = VERTEX.matcher(text);
-                while (vm.find()) {
-                    String tag = vm.group();
-                    Double x = attrNumber(tag, "x");
-                    Double y = attrNumber(tag, "y");
-                    if (x == null || y == null) {
-                        continue;
-                    }
-                    parsed.rawMinX = Math.min(parsed.rawMinX, x);
-                    parsed.rawMaxX = Math.max(parsed.rawMaxX, x);
-                    parsed.rawMinY = Math.min(parsed.rawMinY, y);
-                    parsed.rawMaxY = Math.max(parsed.rawMaxY, y);
+            return null;
+        }
+
+        private void addVertex(double x, double y, double z) {
+            parsed.rawMinX = Math.min(parsed.rawMinX, x);
+            parsed.rawMaxX = Math.max(parsed.rawMaxX, x);
+            parsed.rawMinY = Math.min(parsed.rawMinY, y);
+            parsed.rawMaxY = Math.max(parsed.rawMaxY, y);
+            if (!currentObjectKey.isEmpty()) {
+                double[] b = parsed.boundsByObject.get(currentObjectKey);
+                if (b == null) {
+                    parsed.boundsByObject.put(currentObjectKey,
+                            new double[] {x, y, z, x, y, z});
+                } else {
+                    b[0] = Math.min(b[0], x);
+                    b[1] = Math.min(b[1], y);
+                    b[2] = Math.min(b[2], z);
+                    b[3] = Math.max(b[3], x);
+                    b[4] = Math.max(b[4], y);
+                    b[5] = Math.max(b[5], z);
                 }
             }
+        }
+
+        private void addMaterialRef(String pid, String pindex) {
+            if (pid == null || pid.isEmpty()
+                    || currentObjectKey.isEmpty()) {
+                return;
+            }
+            int index = 0;
+            try {
+                index = pindex == null ? 0
+                        : Integer.parseInt(pindex.trim());
+            } catch (NumberFormatException ignored) {
+            }
+            Set<String> refs = parsed.materialRefsByObject
+                    .get(currentObjectKey);
+            if (refs == null) {
+                refs = new TreeSet<>();
+                parsed.materialRefsByObject.put(
+                        currentObjectKey, refs);
+            }
+            refs.add(entryName + "|" + pid + "|" + index);
         }
 
         private void addGeometryExtruder(String value) {
@@ -1284,11 +1713,224 @@ final class ThreeMfConverter {
         return out.toString();
     }
 
+
+    private static boolean allWhiteColors(List<String> colors) {
+        if (colors == null || colors.isEmpty()) {
+            return true;
+        }
+        for (String color : colors) {
+            int rgb = ProjectImageLogic.parseRgb(
+                    normalizeColor(color));
+            if (rgb >= 0 && rgb != 0xFFFFFF) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Vraies couleurs quand filament_colour est blanc/doublon :
+     * slice_info, JSON de plateau, matériaux 3MF
+     * (basematerials/colorgroup + pid/pindex des objets/peinture)
+     * et métadonnées couleur des objets. Les couleurs déclarées
+     * distinctes ne sont jamais écrasées.
+     */
+    private static void applyInferredFilamentColors(Parsed parsed) {
+        Map<Integer, String> inferred =
+                new LinkedHashMap<>();
+        // slice_info : <filament id="1" color="#FF0000" .../>
+        if (parsed.sliceInfoText != null) {
+            Matcher filament = Pattern.compile(
+                    "<filament\\b[^>]*>",
+                    Pattern.CASE_INSENSITIVE)
+                    .matcher(parsed.sliceInfoText);
+            while (filament.find()) {
+                String tag = filament.group();
+                String color = attr(tag, "color");
+                if (color == null) {
+                    color = attr(tag, "colour");
+                }
+                putInferred(inferred, attr(tag, "id"), color);
+            }
+        }
+        // Metadata/plate_N.json : filament_colors / _colour.
+        // Méthode unique, sans ambiguïté seulement : liste globale
+        // (longueur = filaments du projet) ou liste du plateau
+        // (longueur = filaments utilisés sur ce plateau, zippée
+        // dans l'ordre des sourceIndex). Sinon ignorée : doute =
+        // garder la couleur déclarée, jamais deviner un raccord.
+        List<PlateInfo> platesForColors = null;
+        for (Map.Entry<Integer, String> entry
+                : parsed.plateJsonByPlate.entrySet()) {
+            try {
+                Object json = MiniJson.parse(entry.getValue());
+                if (!(json instanceof Map)) continue;
+                @SuppressWarnings("unchecked")
+                Map<String, Object> map = (Map<String, Object>) json;
+                for (String key : new String[] {
+                        "filament_colors", "filament_colours",
+                        "filament_color", "filament_colour"}) {
+                    List<String> colors = stringList(map, key);
+                    if (colors.isEmpty()) continue;
+                    if (colors.size() == parsed.allFilaments.size()) {
+                        for (int i = 0; i < colors.size(); i++) {
+                            putInferred(inferred,
+                                    String.valueOf(parsed.allFilaments
+                                            .get(i).sourceIndex),
+                                    colors.get(i));
+                        }
+                        continue;
+                    }
+                    if (platesForColors == null) {
+                        platesForColors = parsePlates(parsed);
+                    }
+                    for (PlateInfo plate : platesForColors) {
+                        if (plate.platerId == entry.getKey()
+                                || plate.index + 1 == entry.getKey()) {
+                            if (plate.usedSourceFilaments.size()
+                                    == colors.size()) {
+                                for (int i = 0; i < colors.size(); i++) {
+                                    putInferred(inferred, String.valueOf(
+                                            plate.usedSourceFilaments.get(i)),
+                                            colors.get(i));
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+            } catch (RuntimeException ignored) {
+            }
+        }
+        // Matériaux géométrie -> extrudeur de l'objet.
+        for (Map.Entry<String, Set<Integer>> entry
+                : parsed.geometryExtrudersByObject.entrySet()) {
+            Set<String> refs = parsed.materialRefsByObject
+                    .get(entry.getKey());
+            if (refs == null) {
+                continue;
+            }
+            if (entry.getValue().size() != 1) continue;
+            for (String ref : refs) {
+                String color = materialColor(parsed, ref);
+                for (int extruder : entry.getValue()) {
+                    putInferred(inferred,
+                            String.valueOf(extruder), color);
+                }
+            }
+        }
+        // Métadonnées couleur dans model_settings (objet/partie).
+        if (parsed.modelSettingsText != null) {
+            Matcher object = Pattern.compile(
+                    "<object\\b[^>]*>(.*?)</object>",
+                    Pattern.CASE_INSENSITIVE | Pattern.DOTALL)
+                    .matcher(parsed.modelSettingsText);
+            while (object.find()) {
+                String block = object.group();
+                Set<Integer> extruders = new TreeSet<>();
+                addExtrudersFromText(block, extruders);
+                if (extruders.size() != 1) continue;
+                for (String key : new String[] {"color", "colour",
+                        "filament_colour", "filament_color",
+                        "display_color", "displaycolor"}) {
+                    String color = metadataValue(block, key);
+                    for (int extruder : extruders) {
+                        putInferred(inferred,
+                                String.valueOf(extruder), color);
+                    }
+                }
+            }
+        }
+        if (inferred.isEmpty()) {
+            return;
+        }
+        Map<Integer, Integer> declaredCounts =
+                new LinkedHashMap<>();
+        for (Filament filament : parsed.allFilaments) {
+            int rgb = ProjectImageLogic.parseRgb(filament.color);
+            if (rgb >= 0) {
+                Integer count = declaredCounts.get(rgb);
+                declaredCounts.put(rgb,
+                        count == null ? 1 : count + 1);
+            }
+        }
+        for (Filament filament : parsed.allFilaments) {
+            int rgb = ProjectImageLogic.parseRgb(filament.color);
+            boolean ambiguous = rgb < 0 || rgb == 0xFFFFFF
+                    || (declaredCounts.containsKey(rgb)
+                            && declaredCounts.get(rgb) > 1);
+            String color = inferred.get(filament.sourceIndex);
+            if (ambiguous && color != null
+                    && ProjectImageLogic.parseRgb(color) >= 0) {
+                filament.color = ProjectImageLogic.displayHex(color);
+            }
+        }
+    }
+
+    private static void putInferred(Map<Integer, String> inferred,
+                                    String index, String color) {
+        if (index == null || color == null) {
+            return;
+        }
+        try {
+            int i = Integer.parseInt(index.trim());
+            String normalized = normalizeColor(color);
+            int rgb = ProjectImageLogic.parseRgb(normalized);
+            if (i > 0 && rgb >= 0 && !inferred.containsKey(i)) {
+                inferred.put(i, normalized);
+            }
+        } catch (NumberFormatException ignored) {
+        }
+    }
+
+    private static String materialColor(Parsed parsed, String ref) {
+        int cut = ref.lastIndexOf('|');
+        if (cut < 0) {
+            return null;
+        }
+        String group = ref.substring(0, cut);
+        int index;
+        try {
+            index = Integer.parseInt(ref.substring(cut + 1));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        List<String> colors =
+                parsed.materialColorsByGroup.get(group);
+        if (colors == null) {
+            // Groupe défini dans un autre fichier .model.
+            String suffix = group.substring(
+                    group.lastIndexOf('|'));
+            for (Map.Entry<String, List<String>> entry
+                    : parsed.materialColorsByGroup.entrySet()) {
+                if (entry.getKey().endsWith(suffix)) {
+                    colors = entry.getValue();
+                    break;
+                }
+            }
+        }
+        return colors != null && index >= 0 && index < colors.size()
+                ? colors.get(index) : null;
+    }
+
     private static List<Filament> extractFilaments(
             Map<String, Object> settings) {
         List<String> colors = stringList(settings, "filament_colour");
-        if (colors.isEmpty()) {
-            colors = stringList(settings, "extruder_colour");
+        if (colors.isEmpty() || allWhiteColors(colors)) {
+            for (String key : new String[] {"extruder_colour",
+                    "filament_color", "filament_colors",
+                    "default_filament_colour",
+                    "default_filament_color"}) {
+                List<String> alternative = stringList(settings, key);
+                if (!alternative.isEmpty()
+                        && !allWhiteColors(alternative)) {
+                    colors = alternative;
+                    break;
+                }
+                if (colors.isEmpty()) {
+                    colors = alternative;
+                }
+            }
         }
         List<String> types = stringList(settings, "filament_type");
         List<String> ids = stringList(settings, "filament_settings_id");
@@ -1366,6 +2008,13 @@ final class ThreeMfConverter {
 
     private static Summary buildSummary(Parsed parsed,
             int[] filamentToHead, List<String> actualRemovedKeys) {
+        return buildSummary(parsed, filamentToHead,
+                actualRemovedKeys, false, null);
+    }
+
+    private static Summary buildSummary(Parsed parsed,
+            int[] filamentToHead, List<String> actualRemovedKeys,
+            boolean slotMode, int[] representatives) {
         Summary summary = new Summary();
         summary.ok = true;
         Map<String, Object> settings = parsed.settings;
@@ -1375,6 +2024,7 @@ final class ThreeMfConverter {
         summary.removedUnusedFilaments =
                 new ArrayList<>(parsed.removedUnusedFilaments);
         summary.hasPaint = parsed.hasPaint;
+        summary.detailedAnalysis = parsed.detailed;
 
         String printerModel = scalar(settings, "printer_model");
         String printerSettingsId = scalar(settings, "printer_settings_id");
@@ -1386,6 +2036,7 @@ final class ThreeMfConverter {
                 || (printerModel.isEmpty() && containsIgnoreCase(
                         printerSettingsId, "Snapmaker U1"));
         summary.plates = parsePlates(parsed);
+        summary.placements = buildPlacements(parsed);
         summary.plateCount = summary.plates.isEmpty()
                 ? plateCount(parsed) : summary.plates.size();
         summary.layerHeight = scalar(settings, "layer_height");
@@ -1403,7 +2054,7 @@ final class ThreeMfConverter {
         }
 
         int count = parsed.filaments.size();
-        SlotPlan plan = plan(parsed, filamentToHead);
+        SlotPlan plan = plan(parsed, filamentToHead, slotMode, representatives);
         boolean remapped = !plan.identityEffective
                 || (filamentToHead != null
                         && !isIdentityMapping(filamentToHead));
@@ -1509,10 +2160,7 @@ final class ThreeMfConverter {
                     + " profil auteur.");
         }
         if (count > 4) {
-            summary.warnings.add(I18n.t("Plus de 4 filaments (") + count
-                    + I18n.t(") : le tranchage sur téléphone est limité à")
-                    + I18n.t(" 4 couleurs, choisissez une réduction vers")
-                    + I18n.t(" les 4 têtes."));
+            summary.warnings.add(I18n.t("Couleurs comptées par plateau choisi."));
         }
         if (summary.outOfBed) {
             summary.warnings.add(I18n.t("La pièce dépasse le plateau")
@@ -1536,6 +2184,196 @@ final class ThreeMfConverter {
                     + I18n.t("nouveaux indices de filaments"));
         }
         return summary;
+    }
+
+    private static double[] parseTransform(String transform) {
+        double[] m = {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
+        if (transform == null) {
+            return m;
+        }
+        String[] parts = transform.trim().split("\\s+");
+        if (parts.length != 12) {
+            return m;
+        }
+        try {
+            for (int i = 0; i < 12; i++) {
+                m[i] = Double.parseDouble(parts[i]);
+            }
+        } catch (NumberFormatException ignored) {
+            return new double[] {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
+        }
+        return m;
+    }
+
+    private static boolean hasPlacementOffsets(double[][] offsets) {
+        if (offsets == null) {
+            return false;
+        }
+        for (double[] o : offsets) {
+            if (o != null && o.length >= 2
+                    && (Math.abs(o[0]) > 0.001
+                            || Math.abs(o[1]) > 0.001)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static double[] transformBounds(double[] b, double[] m) {
+        double[] out = {Double.POSITIVE_INFINITY,
+                Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY,
+                Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY,
+                Double.NEGATIVE_INFINITY};
+        for (int mask = 0; mask < 8; mask++) {
+            double x = (mask & 1) == 0 ? b[0] : b[3];
+            double y = (mask & 2) == 0 ? b[1] : b[4];
+            double z = (mask & 4) == 0 ? b[2] : b[5];
+            double nx = m[0] * x + m[3] * y + m[6] * z + m[9];
+            double ny = m[1] * x + m[4] * y + m[7] * z + m[10];
+            double nz = m[2] * x + m[5] * y + m[8] * z + m[11];
+            out[0] = Math.min(out[0], nx);
+            out[1] = Math.min(out[1], ny);
+            out[2] = Math.min(out[2], nz);
+            out[3] = Math.max(out[3], nx);
+            out[4] = Math.max(out[4], ny);
+            out[5] = Math.max(out[5], nz);
+        }
+        return out;
+    }
+
+    private static double[] objectBounds(Parsed parsed, String key,
+            Set<String> visiting) {
+        if (!visiting.add(key)) {
+            return null;
+        }
+        double[] result = parsed.boundsByObject.get(key);
+        if (result == null && key.contains("#")) {
+            String suffix = key.substring(key.indexOf('#'));
+            for (Map.Entry<String, double[]> entry
+                    : parsed.boundsByObject.entrySet()) {
+                if (entry.getKey().endsWith(suffix)) {
+                    result = entry.getValue();
+                    break;
+                }
+            }
+        }
+        if (result != null) {
+            result = result.clone();
+        }
+        List<Object[]> comps = parsed.componentsByObject.get(key);
+        if (comps != null) {
+            for (Object[] comp : comps) {
+                double[] child = objectBounds(parsed,
+                        (String) comp[0], visiting);
+                if (child == null) {
+                    continue;
+                }
+                child = transformBounds(child, (double[]) comp[1]);
+                if (result == null) {
+                    result = child;
+                } else {
+                    for (int i = 0; i < 3; i++) {
+                        result[i] = Math.min(result[i], child[i]);
+                        result[i + 3] = Math.max(result[i + 3],
+                                child[i + 3]);
+                    }
+                }
+            }
+        }
+        visiting.remove(key);
+        return result;
+    }
+
+    /** Objets placés, bornes locales au plateau de chacun. */
+    private static List<ObjectPlacement> buildPlacements(
+            Parsed parsed) {
+        List<ObjectPlacement> out = new ArrayList<>();
+        Map<String, String> names = new LinkedHashMap<>();
+        Map<String, List<Integer>> plateQueues =
+                new LinkedHashMap<>();
+        String text = parsed.modelSettingsText;
+        if (text != null) {
+            Matcher object = Pattern.compile(
+                    "<object\\b[^>]*>(.*?)</object>",
+                    Pattern.CASE_INSENSITIVE | Pattern.DOTALL)
+                    .matcher(text);
+            while (object.find()) {
+                String block = object.group();
+                String id = attr(block.substring(0,
+                        block.indexOf('>') + 1), "id");
+                String name = metadataValue(block, "name");
+                if (id != null && name != null) {
+                    names.put(id, name);
+                }
+            }
+            Matcher plate = Pattern.compile(
+                    "<plate\\b[^>]*(?:/>|>(.*?)</plate>)",
+                    Pattern.CASE_INSENSITIVE | Pattern.DOTALL)
+                    .matcher(text);
+            int plateIndex = 0;
+            while (plate.find()) {
+                String block = plate.group(1) == null
+                        ? "" : plate.group(1);
+                Matcher instance = Pattern.compile(
+                        "<model_instance\\b[^>]*"
+                                + "(?:/>|>(.*?)</model_instance>)",
+                        Pattern.CASE_INSENSITIVE | Pattern.DOTALL)
+                        .matcher(block);
+                while (instance.find()) {
+                    String objectId = metadataValue(
+                            instance.group(1), "object_id");
+                    if (objectId == null) {
+                        continue;
+                    }
+                    List<Integer> queue = plateQueues.get(objectId);
+                    if (queue == null) {
+                        queue = new ArrayList<>();
+                        plateQueues.put(objectId, queue);
+                    }
+                    queue.add(plateIndex);
+                }
+                plateIndex++;
+            }
+        }
+        Map<String, Integer> occurrence = new LinkedHashMap<>();
+        for (int i = 0; i < parsed.items.size(); i++) {
+            Object[] item = parsed.items.get(i);
+            String objectId = (String) item[0];
+            String entry = (String) item[1];
+            double[] matrix = (double[]) item[2];
+            double[] bounds = objectBounds(parsed,
+                    entry + "#" + objectId, new HashSet<String>());
+            if (bounds == null) {
+                continue;
+            }
+            bounds = transformBounds(bounds, matrix);
+            ObjectPlacement placement = new ObjectPlacement();
+            placement.itemIndex = i;
+            placement.objectId = objectId;
+            placement.name = names.containsKey(objectId)
+                    ? names.get(objectId)
+                    : I18n.t("Objet ") + (i + 1);
+            int seen = occurrence.containsKey(objectId)
+                    ? occurrence.get(objectId) : 0;
+            occurrence.put(objectId, seen + 1);
+            List<Integer> queue = plateQueues.get(objectId);
+            placement.plateIndex = queue != null && seen < queue.size()
+                    ? queue.get(seen) : 0;
+            // Coordonnées globales multi-plateaux : ramener au
+            // plateau local 270 x 270 pour l'affichage.
+            double centerX = (bounds[0] + bounds[3]) / 2.0;
+            double centerY = (bounds[1] + bounds[4]) / 2.0;
+            double offsetX = Math.round((centerX - 135.0) / 270.0)
+                    * 270.0;
+            double offsetY = Math.round((centerY - 135.0) / 270.0)
+                    * 270.0;
+            placement.minX = bounds[0] - offsetX;
+            placement.maxX = bounds[3] - offsetX;
+            placement.minY = bounds[1] - offsetY;
+            placement.maxY = bounds[4] - offsetY;
+            out.add(placement);
+        }
+        return out;
     }
 
     /**
@@ -1667,8 +2505,28 @@ final class ThreeMfConverter {
                         names.add(name);
                     }
                 }
-                if (sliceIndex < plates.size()) {
-                    PlateInfo info = plates.get(sliceIndex);
+                // Raccord par numéro de plateau si slice_info le
+                // donne (index/plater_id), sinon ordre du fichier.
+                int target = sliceIndex;
+                String plateNo = metadataValue(block, "index");
+                if (plateNo == null) {
+                    plateNo = metadataValue(block, "plater_id");
+                }
+                if (plateNo != null) {
+                    try {
+                        int wanted = Integer.parseInt(plateNo.trim());
+                        for (int i = 0; i < plates.size(); i++) {
+                            if (plates.get(i).platerId == wanted
+                                    || plates.get(i).index + 1 == wanted) {
+                                target = i;
+                                break;
+                            }
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+                if (target < plates.size()) {
+                    PlateInfo info = plates.get(target);
                     Set<Integer> merged = new TreeSet<>(
                             info.usedSourceFilaments);
                     merged.addAll(used);
@@ -1719,50 +2577,50 @@ final class ThreeMfConverter {
                     new ArrayList<>(all);
             return;
         }
-        if (!parsed.hasPaintColor) {
-            return;
-        }
-        Set<Integer> globalPaint = new TreeSet<>();
-        for (Set<Integer> states
-                : parsed.paintStatesByObject.values()) {
-            for (int state : states) {
-                if (state > 0) {
-                    globalPaint.add(state);
-                }
-            }
-        }
-        Set<Integer> attributedAll = new TreeSet<>();
+        // Compléter model_settings/slice_info par la géométrie
+        // (peinture, extrudeurs d'objets et de parties via les
+        // composants), même sans peinture : un projet multi-parties
+        // jaune + blanc peut n'annoncer que le blanc dans
+        // slice_info/model_settings (bug plateau 4, v10.3).
         List<Set<Integer>> attributed = new ArrayList<>();
-        boolean complete = !parsed.paintDecodeFailed;
+        boolean geometryEvidence = parsed.hasPaintColor
+                || !parsed.geometryExtrudersByObject.isEmpty();
+        boolean attributionComplete = true;
         for (int i = 0; i < plates.size(); i++) {
-            Set<Integer> used = new TreeSet<>();
+            Set<Integer> used = new TreeSet<>(
+                    plates.get(i).usedSourceFilaments);
             List<String> ids = i < plateObjectIds.size()
                     ? plateObjectIds.get(i) : new ArrayList<String>();
-            if (ids.isEmpty()) {
-                complete = false;
+            if (geometryEvidence && ids.isEmpty()) {
+                attributionComplete = false;
             }
             for (String objectId : ids) {
-                if (!collectObjectGeometry(parsed, objectId, used)) {
-                    complete = false;
+                if (!collectObjectGeometry(parsed, objectId, used)
+                        && geometryEvidence) {
+                    attributionComplete = false;
                 }
             }
             attributed.add(used);
-            attributedAll.addAll(used);
         }
-        if (!attributedAll.containsAll(globalPaint)) {
-            complete = false;
+        Set<Integer> union = new TreeSet<>();
+        for (Set<Integer> used : attributed) {
+            union.addAll(used);
         }
+        // Garde-fou général : si l'attribution par plateau ne
+        // couvre pas toutes les couleurs réellement utilisées du
+        // projet, elle est incomplète (peinture/parties non
+        // attribuables, slice_info périmé...). On ne masque alors
+        // aucune couleur : usedSourceFilaments vide = toutes
+        // affichées, pastilles comprises. Mieux vaut montrer une
+        // couleur d'un autre plateau que perdre le jaune du
+        // plateau choisi.
+        boolean complete = attributionComplete
+                && !parsed.paintDecodeFailed
+                && union.containsAll(parsed.usedFilamentIndexes);
         for (int i = 0; i < plates.size(); i++) {
-            if (!complete) {
-                plates.get(i).usedSourceFilaments =
-                        new ArrayList<>();
-            } else {
-                Set<Integer> merged = new TreeSet<>(
-                        plates.get(i).usedSourceFilaments);
-                merged.addAll(attributed.get(i));
-                plates.get(i).usedSourceFilaments =
-                        new ArrayList<>(merged);
-            }
+            plates.get(i).usedSourceFilaments = complete
+                    ? new ArrayList<>(attributed.get(i))
+                    : new ArrayList<Integer>();
         }
     }
 
@@ -1927,9 +2785,11 @@ final class ThreeMfConverter {
         int[] representative; // filament source par slot, -1 = générique
         int finalCount;
         boolean identityEffective;
+        boolean slotMode;
     }
 
-    private static String validateMapping(int[] mapping, int count) {
+    private static String validateMapping(int[] mapping, int count,
+                                          boolean slotMode) {
         if (mapping == null) {
             return null;
         }
@@ -1937,10 +2797,11 @@ final class ThreeMfConverter {
             return "Mapping invalide : " + mapping.length
                     + I18n.t(" valeur(s) pour ") + count + " filament(s).";
         }
+        int max = slotMode ? MultiColorLogic.MAX_VIRTUAL - 1 : 3;
         for (int head : mapping) {
-            if (head < 0 || head > 3) {
+            if (head < 0 || head > max) {
                 return I18n.t("Mapping invalide : tête ") + head
-                        + I18n.t(" hors de 0..3.");
+                        + I18n.t(" hors de 0..") + max + ".";
             }
         }
         return null;
@@ -1961,8 +2822,10 @@ final class ThreeMfConverter {
      * les seuls filaments utilisés. mapping null = utilisés
      * compactés dans leur ordre d'origine.
      */
-    private static SlotPlan plan(Parsed parsed, int[] mapping) {
+    private static SlotPlan plan(Parsed parsed, int[] mapping,
+                                 boolean slotMode, int[] representatives) {
         SlotPlan plan = new SlotPlan();
+        plan.slotMode = slotMode;
         int sourceCount = parsed.allFilaments.size();
         int count = parsed.filaments.size();
         plan.slotOf = new int[sourceCount];
@@ -1974,6 +2837,31 @@ final class ThreeMfConverter {
                 int source = parsed.filaments.get(i).sourceIndex - 1;
                 plan.slotOf[source] = i;
                 plan.representative[i] = source;
+            }
+        } else if (slotMode) {
+            int maxSlot = -1;
+            for (int slot : mapping) {
+                maxSlot = Math.max(maxSlot, slot);
+            }
+            plan.finalCount = maxSlot + 1;
+            plan.representative = new int[plan.finalCount];
+            Arrays.fill(plan.representative, -1);
+            for (int i = 0; i < count; i++) {
+                int source = parsed.filaments.get(i).sourceIndex - 1;
+                plan.slotOf[source] = mapping[i];
+                if (plan.representative[mapping[i]] < 0) {
+                    plan.representative[mapping[i]] = source;
+                }
+            }
+            if (representatives != null) {
+                for (int slot = 0; slot < Math.min(
+                        representatives.length, plan.finalCount); slot++) {
+                    int rep = representatives[slot];
+                    if (rep >= 0 && rep < count) {
+                        plan.representative[slot] = parsed.filaments
+                                .get(rep).sourceIndex - 1;
+                    }
+                }
             }
         } else {
             boolean duplicate = false;
@@ -2069,7 +2957,10 @@ final class ThreeMfConverter {
         List<String> parts = new ArrayList<>();
         for (int i = 0; i < plan.slotOf.length; i++) {
             if (plan.slotOf[i] >= 0 && plan.slotOf[i] != i) {
-                parts.add("filament " + (i + 1) + I18n.t(" -> tête ")
+                parts.add("filament " + (i + 1)
+                        + I18n.t(plan.slotMode
+                                ? " -> filament virtuel "
+                                : " -> tête ")
                         + (plan.slotOf[i] + 1));
             }
         }
@@ -2325,9 +3216,11 @@ final class ThreeMfConverter {
      * paint_color / mmu_segmentation vers les nouveaux indices.
      * Découpage aux '>' : aucune balise coupée, mémoire bornée.
      */
-    private static void copyModelRemappingPaint(InputStream in,
-            OutputStream out, SlotPlan plan, byte[] buffer)
+    private static void copyModelTransforming(InputStream in,
+            OutputStream out, SlotPlan plan,
+            double[][] placementOffsets, byte[] buffer)
             throws IOException {
+        int[] itemCounter = {0};
         StringBuilder pending = new StringBuilder();
         int read;
         while ((read = in.read(buffer)) > 0) {
@@ -2335,22 +3228,81 @@ final class ThreeMfConverter {
                     StandardCharsets.ISO_8859_1));
             int cut = pending.lastIndexOf(">");
             if (cut >= 0) {
-                writePaintRemapped(out, pending.substring(0, cut + 1),
-                        plan);
+                writeModelTransformed(out,
+                        pending.substring(0, cut + 1), plan,
+                        placementOffsets, itemCounter);
                 pending.delete(0, cut + 1);
             }
             if (pending.length() > 1024 * 1024) {
-                writePaintRemapped(out, pending.toString(), plan);
+                writeModelTransformed(out, pending.toString(), plan,
+                        placementOffsets, itemCounter);
                 pending.setLength(0);
             }
         }
         if (pending.length() > 0) {
-            writePaintRemapped(out, pending.toString(), plan);
+            writeModelTransformed(out, pending.toString(), plan,
+                    placementOffsets, itemCounter);
         }
     }
 
-    private static void writePaintRemapped(OutputStream out, String text,
-            SlotPlan plan) throws IOException {
+    private static void writeModelTransformed(OutputStream out,
+            String text, SlotPlan plan,
+            double[][] placementOffsets, int[] itemCounter)
+            throws IOException {
+        if (hasPlacementOffsets(placementOffsets)) {
+            Matcher items = ITEM.matcher(text);
+            StringBuffer itemSb = null;
+            while (items.find()) {
+                int index = itemCounter[0]++;
+                if (index >= placementOffsets.length
+                        || placementOffsets[index] == null) {
+                    continue;
+                }
+                double dx = placementOffsets[index][0];
+                double dy = placementOffsets[index][1];
+                if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) {
+                    continue;
+                }
+                String tag = items.group();
+                double[] matrix = parseTransform(attr(tag,
+                        "transform"));
+                matrix[9] += dx;
+                matrix[10] += dy;
+                StringBuilder value = new StringBuilder();
+                for (int i = 0; i < 12; i++) {
+                    if (i > 0) value.append(' ');
+                    value.append(String.format(Locale.ROOT,
+                            "%.6f", matrix[i]));
+                }
+                String replaced;
+                if (attr(tag, "transform") != null) {
+                    replaced = tag.replaceFirst(
+                            "transform\\s*=\\s*\"[^\"]*\"",
+                            "transform=\"" + value + "\"");
+                    if (replaced.equals(tag)) {
+                        replaced = tag.replaceFirst(
+                                "transform\\s*=\\s*'[^']*'",
+                                "transform='" + value + "'");
+                    }
+                } else {
+                    replaced = tag.substring(0, tag.length() - 1)
+                            + " transform=\"" + value + "\">";
+                    if (tag.endsWith("/>")) {
+                        replaced = tag.substring(0, tag.length() - 2)
+                                + " transform=\"" + value + "\"/>";
+                    }
+                }
+                if (itemSb == null) {
+                    itemSb = new StringBuffer();
+                }
+                items.appendReplacement(itemSb,
+                        Matcher.quoteReplacement(replaced));
+            }
+            if (itemSb != null) {
+                items.appendTail(itemSb);
+                text = itemSb.toString();
+            }
+        }
         Matcher paint = PAINT_ATTR.matcher(text);
         StringBuffer sb = null;
         while (paint.find()) {

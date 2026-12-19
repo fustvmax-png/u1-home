@@ -82,12 +82,101 @@ public final class MakerWorldConverterTest {
         testMultiPlatePaintedAttributed();
         testMultiPlatePaintedUnknown();
         testIncompleteKeepsAll();
+        testPlateColorsIncompleteAndParts();
+        testPlacement();
+        testWhiteFilamentsTrueColors();
+        testLargeAnalyzeTiming();
 
         System.out.println(checks + " vérifications, " + failures
                 + " échec(s)");
         if (failures > 0) {
             System.exit(1);
         }
+    }
+
+
+    private static void testWhiteFilamentsTrueColors()
+            throws Exception {
+        // filament_colour 2 x blanc, vraies couleurs dans
+        // slice_info + materiaux 3MF + JSON plateau.
+        Map<String, String> entries = new LinkedHashMap<>();
+        entries.put("[Content_Types].xml", CONTENT_TYPES);
+        entries.put("3D/3dmodel.model", MAIN_MODEL);
+        entries.put("3D/Objects/object_1.model",
+                OBJECT_MODEL.replace("<object id=\"1\"",
+                        "<basematerials id=\"7\">"
+                                + "<base name=\"Rouge\" "
+                                + "displaycolor=\"#E02020\"/>"
+                                + "<base name=\"Blanc\" "
+                                + "displaycolor=\"#FFFFFF\"/>"
+                                + "</basematerials>"
+                                + "<object id=\"1\" pid=\"7\" "
+                                + "pindex=\"0\" extruder=\"1\""));
+        entries.put("Metadata/project_settings.config",
+                "{\"printer_model\":\"Bambu Lab P1S\","
+                        + "\"filament_colour\":[\"#FFFFFF\","
+                        + "\"#FFFFFF\"],"
+                        + "\"filament_type\":[\"PLA\",\"PLA\"]}");
+        entries.put("Metadata/model_settings.config",
+                "<config><plate><metadata key=\"plater_id\" "
+                        + "value=\"1\"/><model_instance>"
+                        + "<metadata key=\"object_id\" value=\"2\"/>"
+                        + "</model_instance></plate>"
+                        + "<object id=\"2\" extruder=\"1\"/>"
+                        + "<object id=\"3\" extruder=\"2\"/>"
+                        + "</config>");
+        entries.put("Metadata/slice_info.config",
+                "<config><plate>"
+                        + "<filament id=\"1\" color=\"#E02020\" "
+                        + "used_m=\"1\"/>"
+                        + "<filament id=\"2\" color=\"#FFFFFF\" "
+                        + "used_m=\"1\"/>"
+                        + "</plate></config>");
+        entries.put("Metadata/plate_1.json",
+                "{\"filament_colors\":[\"#E02020\","
+                        + "\"#FFFFFF\"]}");
+        ThreeMfConverter.Summary summary =
+                ThreeMfConverter.analyze(zip(entries));
+        check("blanc/blanc analyse ok", summary.ok
+                && summary.filaments.size() == 2);
+        check("vraie couleur rouge depuis slice_info/materiaux",
+                "#E02020".equals(summary.filaments.get(0).color)
+                        && "#FFFFFF".equals(
+                                summary.filaments.get(1).color));
+        ThreeMfConverter.Result converted =
+                ThreeMfConverter.convert(zip(entries), null);
+        check("conversion couleurs vraies dans settings",
+                converted.ok && "#E02020".equals(
+                        listOf(settingsOf(converted.data),
+                                "filament_colour").get(0)));
+    }
+
+    private static void testPlacement() throws Exception {
+        byte[] data = bambuMono();
+        ThreeMfConverter.Summary summary =
+                ThreeMfConverter.analyze(data);
+        check("placement objet detecte",
+                summary.placements.size() == 1);
+        if (!summary.placements.isEmpty()) {
+            ThreeMfConverter.ObjectPlacement object =
+                    summary.placements.get(0);
+            check("bornes objet place",
+                    object.minX == 10 && object.minY == 20
+                            && object.maxX == 110
+                            && object.maxY == 100);
+        }
+        ThreeMfConverter.Result moved = ThreeMfConverter.convert(
+                data, null, new double[][] {{30, -10}});
+        check("conversion placement ok", moved.ok);
+        String main = new String(unzip(moved.data)
+                .get("3D/3dmodel.model"), StandardCharsets.UTF_8);
+        check("transform item deplace", main.contains("40.000000 10.000000"));
+        ThreeMfConverter.Summary movedSummary =
+                ThreeMfConverter.analyze(moved.data);
+        check("bornes apres deplacement",
+                !movedSummary.placements.isEmpty()
+                        && movedSummary.placements.get(0).minX == 40
+                        && movedSummary.placements.get(0).minY == 10);
     }
 
     // ------------------------------------------------------------------
@@ -494,8 +583,8 @@ public final class MakerWorldConverterTest {
         ThreeMfConverter.Summary summary = ThreeMfConverter.analyze(data);
         check("6 couleurs analyse ok", summary.ok
                 && summary.filaments.size() == 6);
-        check("6 couleurs avertissement 4 max",
-                anyContains(summary.warnings, "4 couleurs"));
+        check("6 couleurs comptage par plateau",
+                anyContains(summary.warnings, "par plateau"));
 
         ThreeMfConverter.Result result = ThreeMfConverter.convert(data,
                 new int[] {0, 1, 2, 3, 0, 1});
@@ -1263,6 +1352,163 @@ public final class MakerWorldConverterTest {
         check("incomplet garde les 4 couleurs", summary.ok
                 && summary.filaments.size() == 4
                 && summary.removedUnusedFilaments.isEmpty());
+    }
+
+
+    /**
+     * Bug 10.3 plateau 4 (jaune + blanc, liste réduite au blanc,
+     * pastilles blanches) : model_settings/slice_info n'annoncent
+     * que le filament 2 sur chaque plateau alors que le projet
+     * utilise 1/2/3 (peinture). Attribution incomplète = aucune
+     * couleur masquée. Et parties attribuables : plateau 2 =
+     * base 2 + partie 3, les deux couleurs listées.
+     */
+    private static void testPlateColorsIncompleteAndParts()
+            throws Exception {
+        String painted = OBJECT_MODEL.replace(
+                "<triangle v1=\"0\" v2=\"1\" v3=\"2\"/>",
+                "<triangle v1=\"0\" v2=\"1\" v3=\"2\""
+                        + " paint_color=\"4\"/>"
+                        + "<triangle v1=\"0\" v2=\"2\" v3=\"3\""
+                        + " paint_color=\"0C\"/>");
+        Map<String, String> entries = new LinkedHashMap<>();
+        entries.put("[Content_Types].xml", CONTENT_TYPES);
+        entries.put("3D/3dmodel.model", MAIN_MODEL);
+        entries.put("3D/Objects/object_1.model", painted);
+        entries.put("Metadata/project_settings.config",
+                multiSettings(3));
+        entries.put("Metadata/model_settings.config",
+                "<config>"
+                        + "<plate><model_instance object_id=\"10\"/>"
+                        + "</plate>"
+                        + "<plate><model_instance object_id=\"11\"/>"
+                        + "</plate>"
+                        + "<object id=\"10\"><metadata key=\"extruder\""
+                        + " value=\"2\"/></object>"
+                        + "<object id=\"11\"><metadata key=\"extruder\""
+                        + " value=\"2\"/></object></config>");
+        entries.put("Metadata/slice_info.config",
+                "<config><plate>"
+                        + "<filament id=\"2\" used_m=\"5\"/>"
+                        + "</plate><plate>"
+                        + "<filament id=\"2\" used_m=\"5\"/>"
+                        + "</plate></config>");
+        ThreeMfConverter.Summary summary =
+                ThreeMfConverter.analyze(zip(entries));
+        check("plateau incomplet 3 couleurs projet",
+                summary.ok && summary.filaments.size() == 3);
+        check("plateau incomplet aucune couleur masquee",
+                summary.plates.size() == 2
+                        && summary.plates.get(0).usedSourceFilaments
+                                .isEmpty()
+                        && summary.plates.get(1).usedSourceFilaments
+                                .isEmpty());
+
+        entries.put("3D/Objects/object_1.model", OBJECT_MODEL);
+        entries.remove("Metadata/slice_info.config");
+        entries.put("Metadata/model_settings.config",
+                "<config>"
+                        + "<plate><model_instance object_id=\"10\"/>"
+                        + "</plate>"
+                        + "<plate><model_instance object_id=\"11\"/>"
+                        + "</plate>"
+                        + "<object id=\"10\"><metadata key=\"extruder\""
+                        + " value=\"2\"/><part id=\"1\">"
+                        + "<metadata key=\"extruder\" value=\"1\"/>"
+                        + "</part></object>"
+                        + "<object id=\"11\"><metadata key=\"extruder\""
+                        + " value=\"2\"/><part id=\"1\">"
+                        + "<metadata key=\"extruder\" value=\"3\"/>"
+                        + "</part></object></config>");
+        summary = ThreeMfConverter.analyze(zip(entries));
+        check("plateau parties jaune+blanc liste complete",
+                summary.ok && summary.plates.size() == 2
+                        && summary.plates.get(0).usedSourceFilaments
+                                .toString().equals("[1, 2]")
+                        && summary.plates.get(1).usedSourceFilaments
+                                .toString().equals("[2, 3]"));
+    }
+
+
+    /**
+     * Gros fichier type ROCKY MULTIPART 30 Mo : 1,5 M vertex +
+     * 1,5 M triangles, miniatures plateaux. Une seule passe,
+     * progression %, timing borné (ancien scan regex + 3 passes
+     * de décompression = lecture extrêmement longue).
+     */
+    private static void testLargeAnalyzeTiming() throws Exception {
+        File tmp = File.createTempFile("u1home-large-", ".3mf");
+        tmp.deleteOnExit();
+        ZipOutputStream zip = new ZipOutputStream(
+                new BufferedOutputStream(new FileOutputStream(tmp)));
+        zip.putNextEntry(new ZipEntry("[Content_Types].xml"));
+        zip.write(CONTENT_TYPES.getBytes(StandardCharsets.UTF_8));
+        zip.closeEntry();
+        zip.putNextEntry(new ZipEntry("3D/3dmodel.model"));
+        zip.write(MAIN_MODEL.getBytes(StandardCharsets.UTF_8));
+        zip.closeEntry();
+        zip.putNextEntry(new ZipEntry("Metadata/plate_1.png"));
+        zip.write(new byte[] {(byte) 0x89, 'P', 'N', 'G', 1, 2, 3});
+        zip.closeEntry();
+        zip.putNextEntry(new ZipEntry("Metadata/plate_2.png"));
+        zip.write(new byte[] {(byte) 0x89, 'P', 'N', 'G', 4, 5, 6});
+        zip.closeEntry();
+        zip.putNextEntry(new ZipEntry("Metadata/project_settings.config"));
+        zip.write(multiSettings(2).getBytes(StandardCharsets.UTF_8));
+        zip.closeEntry();
+        zip.putNextEntry(new ZipEntry("3D/Objects/object_1.model"));
+        StringBuilder chunk = new StringBuilder(1 << 20);
+        chunk.append("<model><resources><object id=\"1\"><mesh>"
+                + "<vertices>");
+        zip.write(chunk.toString().getBytes(StandardCharsets.UTF_8));
+        int vertices = 1500000;
+        for (int i = 0; i < vertices; i++) {
+            chunk.setLength(0);
+            chunk.append("<vertex x=\"").append(i % 200)
+                    .append("\" y=\"").append(i % 180)
+                    .append("\" z=\"").append(i % 50).append("\"/>");
+            zip.write(chunk.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        zip.write("</vertices><triangles>"
+                .getBytes(StandardCharsets.UTF_8));
+        for (int i = 0; i < vertices; i++) {
+            chunk.setLength(0);
+            chunk.append("<triangle v1=\"0\" v2=\"1\" v3=\"2\"/>");
+            zip.write(chunk.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        zip.write(("</triangles></mesh></object></resources>"
+                + "<build/></model>").getBytes(StandardCharsets.UTF_8));
+        zip.closeEntry();
+        zip.close();
+        final int[] progress = {-1, 0};
+        long start = System.nanoTime();
+        ThreeMfConverter.Analysis analysis =
+                ThreeMfConverter.analyzeDetailed(tmp,
+                        new ThreeMfConverter.ProgressListener() {
+                            @Override public void onProgress(int percent) {
+                                if (percent < progress[0]) progress[1] = -1;
+                                progress[0] = percent;
+                            }
+                        });
+        long elapsedMs = (System.nanoTime() - start) / 1000000;
+        System.out.println("Gros 3MF analyse une passe : " + elapsedMs
+                + " ms, fichier " + tmp.length() + " octets");
+        check("gros fichier analyse ok", analysis.summary.ok);
+        check("gros fichier miniatures meme passe",
+                analysis.platePngs.size() == 2);
+        check("gros fichier progression 100 monotone",
+                progress[0] == 100 && progress[1] == 0);
+        check("gros fichier timing borne", elapsedMs < 20000);
+        long fastStart = System.nanoTime();
+        ThreeMfConverter.Analysis fast =
+                ThreeMfConverter.analyzeFast(tmp);
+        long fastMs = (System.nanoTime() - fastStart) / 1000000;
+        System.out.println("Gros 3MF chemin rapide : " + fastMs + " ms");
+        check("chemin rapide ok sans geometrie",
+                fast.summary.ok && !fast.summary.detailedAnalysis
+                        && fast.platePngs.size() == 2);
+        check("chemin rapide tres rapide", fastMs < 2000);
+        tmp.delete();
     }
 
     private static void check(String label, boolean ok) {

@@ -46,6 +46,10 @@ Les mises à jour s'installent par-dessus, sans désinstaller : profils, réglag
 > Le tranchage dans l'application (MakerWorld → U1) reste **expérimental**. Le **19 décembre 2026**, il a été **testé en impression réelle par [@Brunofly51](https://github.com/Brunofly51)** : le parcours MakerWorld → conversion → tranchage dans l'application → impression est **fonctionnel** (première couche propre, vignette visible sur l'écran de la U1). De **petites modifications restent encore à apporter après son impression**.
 >
 > Le **multicolore (2 à 4 couleurs) n'a pas encore été testé en impression réelle**. Commence par une **petite pièce**, reste à côté de l'imprimante et **surveille la première couche**. Utilisation à tes risques : vérifie l'aperçu des couches avant d'envoyer, et en cas de doute, tranche avec ton slicer habituel sur ordinateur.
+>
+> Testé en impression terminée par @Brunofly51 :
+>
+> <img src="docs/bruno-romy.jpg" width="220" alt="Romy imprimé par Bruno">
 
 Merci à [@pick-fly](https://github.com/pick-fly) qui participe aux améliorations, notamment la modification pour les gros fichiers MakerWorld qui ne passaient pas (conversion en flux des modèles lourds, v9.9).
 

@@ -98,7 +98,7 @@ final class SlicerEngine {
             SlicerLogic.Overrides overrides, Progress progress) {
         Outcome outcome = new Outcome();
         StringBuilder diagnostic = new StringBuilder();
-        diagnostic.append("U1 Home 9.1 — diagnostic slicer\n");
+        diagnostic.append("U1 Home 10.1 — diagnostic slicer\n");
         diagnostic.append("Appareil : ").append(Build.MANUFACTURER)
                 .append(' ').append(Build.MODEL)
                 .append(" · Android ").append(Build.VERSION.RELEASE)
@@ -215,14 +215,21 @@ final class SlicerEngine {
                         info.triangleCount);
                 diagnostic.append("Modele : ").append(outcome.modelInfo)
                         .append('\n');
-                if (info.triangleCount > 2000000) {
-                    outcome.error = "Modele tres lourd ("
-                            + info.triangleCount + " triangles) : "
-                            + "tranchage refuse pour eviter de bloquer le "
-                            + "telephone. Essaie le slicer externe ou un "
-                            + "modele simplifie.";
+                long freeBytes = freeMemoryBytes(context);
+                diagnostic.append("Memoire libre : ")
+                        .append(freeBytes / (1024 * 1024))
+                        .append(" Mo\n");
+                String refusal = SlicerLogic.triangleRefusal(
+                        info.triangleCount, freeBytes);
+                if (!refusal.isEmpty()) {
+                    outcome.error = refusal;
                     outcome.diagnostic = diagnostic.toString();
                     return outcome;
+                }
+                if (SlicerLogic.isHeavy(info.triangleCount)
+                        && progress != null) {
+                    progress.onProgress(6, SlicerLogic.heavyWarning(
+                            info.triangleCount));
                 }
             }
 
@@ -313,9 +320,15 @@ final class SlicerEngine {
             }
             return outcome;
         } catch (Throwable t) {
-            outcome.error = "Tranchage impossible : "
-                    + (t.getMessage() == null
-                            ? t.getClass().getSimpleName() : t.getMessage());
+            outcome.error = t instanceof OutOfMemoryError
+                    ? "Mémoire du téléphone pleine pendant le "
+                            + "tranchage de ce modèle lourd. Ferme "
+                            + "les autres applications et réessaie, "
+                            + "ou tranche-le sur un ordinateur."
+                    : "Tranchage impossible : "
+                            + (t.getMessage() == null
+                                    ? t.getClass().getSimpleName()
+                                    : t.getMessage());
             diagnostic.append("Exception : ").append(t).append('\n');
             outcome.diagnostic = diagnostic.toString();
             return outcome;
@@ -326,6 +339,20 @@ final class SlicerEngine {
         }
     }
 
+
+    private static long freeMemoryBytes(Context context) {
+        try {
+            android.app.ActivityManager am =
+                    (android.app.ActivityManager) context
+                            .getSystemService(Context.ACTIVITY_SERVICE);
+            android.app.ActivityManager.MemoryInfo info =
+                    new android.app.ActivityManager.MemoryInfo();
+            am.getMemoryInfo(info);
+            return info.availMem;
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
 
     private static String readFilamentPerHead(File gcode) {
         if (gcode == null) {

@@ -42,6 +42,45 @@ final class SlicerLogic {
     private SlicerLogic() {
     }
 
+    // Tranchage gros modeles (v10.1) : l'ancienne limite de
+    // 2 millions de triangles refusait des modeles MakerWorld
+    // legitimes (3,9 M chez Fabrice). Le moteur natif arm64
+    // encaisse plus, mais lentement et avec beaucoup de RAM :
+    // on accepte jusqu'a 6 M, avec avertissement au-dela de 2 M
+    // et controle de la memoire libre avant de lancer. Aucune
+    // simplification du maillage : elle degraderait la peinture
+    // multicolore, on tranche le modele tel quel.
+    static final int HEAVY_TRIANGLES = 2000000;
+    static final int MAX_TRIANGLES = 6000000;
+    static final long MIN_FREE_BYTES_HEAVY = 600L * 1024 * 1024;
+
+    /** "" si on peut trancher, sinon message francais clair. */
+    static String triangleRefusal(int triangles, long freeBytes) {
+        if (triangles > MAX_TRIANGLES) {
+            return "Modèle trop lourd pour le téléphone (" + triangles
+                    + " triangles, limite " + MAX_TRIANGLES + "). "
+                    + "Essaie le slicer externe, un ordinateur, ou "
+                    + "une version allégée du modèle.";
+        }
+        if (triangles > HEAVY_TRIANGLES && freeBytes > 0
+                && freeBytes < MIN_FREE_BYTES_HEAVY) {
+            return "Modèle lourd (" + triangles + " triangles) et "
+                    + "mémoire du téléphone presque pleine. Ferme "
+                    + "les autres applications, puis réessaie.";
+        }
+        return "";
+    }
+
+    static boolean isHeavy(int triangles) {
+        return triangles > HEAVY_TRIANGLES;
+    }
+
+    static String heavyWarning(int triangles) {
+        return "Modèle lourd (" + triangles + " triangles) : "
+                + "tranchage long, garde l'application ouverte. "
+                + "Tu peux annuler avec le bouton ci-dessous.";
+    }
+
     /** Reglages choisis dans l'ecran Trancher ; -1/0 = garder l'auteur. */
     static final class Overrides {
         float layerHeight;      // 0 = auteur

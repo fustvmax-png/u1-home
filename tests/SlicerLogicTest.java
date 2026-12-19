@@ -34,11 +34,33 @@ public final class SlicerLogicTest {
         testEmbedOverrides();
         testEmbedWithoutSettings();
         testDefaultsAndFormatting();
+        testHeavyTriangles();
         System.out.println("SlicerLogicTest: " + checks
                 + " verifications, " + failures + " echec(s)");
         if (failures > 0) {
             System.exit(1);
         }
+    }
+
+    private static void testHeavyTriangles() {
+        long plenty = 2L * 1024 * 1024 * 1024;
+        check(SlicerLogic.triangleRefusal(1500000, plenty).isEmpty(),
+                "1,5M accepte");
+        check(SlicerLogic.triangleRefusal(3899038, plenty).isEmpty(),
+                "3,9M Fabrice accepte");
+        check(SlicerLogic.triangleRefusal(6000000, plenty).isEmpty(),
+                "6M limite accepte");
+        check(!SlicerLogic.triangleRefusal(6000001, plenty).isEmpty(),
+                "au-dela 6M refuse");
+        check(!SlicerLogic.triangleRefusal(3899038,
+                300L * 1024 * 1024).isEmpty(),
+                "lourd + memoire pleine refuse");
+        check(SlicerLogic.triangleRefusal(3899038, -1).isEmpty(),
+                "memoire inconnue laisse passer");
+        check(!SlicerLogic.isHeavy(2000000), "2M pas lourd");
+        check(SlicerLogic.isHeavy(3899038), "3,9M lourd");
+        check(SlicerLogic.heavyWarning(3899038).contains("annuler"),
+                "avertissement annulation");
     }
 
     private static void testEmbedKeepsAuthorAndAddsU1() throws Exception {

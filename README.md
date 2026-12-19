@@ -8,13 +8,15 @@ Elle ne contient l'adresse d'aucune imprimante : chacun configure la sienne au p
 
 ## Télécharger
 
-La version **10.0** est disponible dans les Releases GitHub :
+La version **10.1** est disponible dans les Releases GitHub :
 
-https://github.com/fustvmax-png/u1-home/releases/tag/v10.0
+https://github.com/fustvmax-png/u1-home/releases/tag/v10.1
 
-Télécharge le fichier `U1Home100.apk` dans les Assets de la release.
+Télécharge le fichier `U1Home101.apk` dans les Assets de la release.
 
-**Nouveau 10.0** : les cartes des têtes T1-T4 de l'Accueil ne clignotent plus à chaque rafraîchissement (couleurs ACE fusionnées avant l'affichage, cartes redessinées seulement si quelque chose change).
+**Nouveau 10.1** : les modèles lourds jusqu'à 6 millions de triangles sont acceptés au tranchage (avant : refus au-delà de 2 millions), avec avertissement, contrôle de la mémoire libre et annulation possible. Le tranchage peut être long : garder l'application ouverte.
+
+**10.0** : les cartes des têtes T1-T4 de l'Accueil ne clignotent plus à chaque rafraîchissement.
 
 **9.9** : les gros modèles MakerWorld (plus de 60 Mo) sont convertis et préparés au tranchage en flux, sans charger la géométrie en mémoire (correction du plantage mémoire sur les gros 3MF).
 
@@ -24,7 +26,7 @@ Télécharge le fichier `U1Home100.apk` dans les Assets de la release.
 
 ## Installation
 
-1. Ouvre le fichier `U1Home100.apk` sur ton téléphone.
+1. Ouvre le fichier `U1Home101.apk` sur ton téléphone.
 2. Android demandera d'autoriser l'installation depuis cette source (l'application ne vient pas du Play Store) : accepte.
 3. Ouvre U1 Home.
 4. Entre l'adresse IP de **ta** Snapmaker U1, puis touche « Tester et enregistrer ».
@@ -46,10 +48,10 @@ Les mises à jour s'installent par-dessus, sans désinstaller : profils, réglag
 > Le tranchage dans l'application (MakerWorld → U1) reste **expérimental**. Le **19 décembre 2026**, il a été **testé en impression réelle par [@Brunofly51](https://github.com/Brunofly51)** : le parcours MakerWorld → conversion → tranchage dans l'application → impression est **fonctionnel** (première couche propre, vignette visible sur l'écran de la U1). De **petites modifications restent encore à apporter après son impression**.
 >
 > Le **multicolore (2 à 4 couleurs) n'a pas encore été testé en impression réelle**. Commence par une **petite pièce**, reste à côté de l'imprimante et **surveille la première couche**. Utilisation à tes risques : vérifie l'aperçu des couches avant d'envoyer, et en cas de doute, tranche avec ton slicer habituel sur ordinateur.
->
-> Testé en impression terminée par @Brunofly51 :
->
-> <img src="docs/bruno-romy.jpg" width="220" alt="Romy imprimé par Bruno">
+
+Testé en impression terminée par [@Brunofly51](https://github.com/Brunofly51) :
+
+<img src="docs/bruno-romy.jpg" width="220" alt="Romy imprimé par Bruno">
 
 Merci à [@pick-fly](https://github.com/pick-fly) qui participe aux améliorations, notamment la modification pour les gros fichiers MakerWorld qui ne passaient pas (conversion en flux des modèles lourds, v9.9).
 

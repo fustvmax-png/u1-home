@@ -231,6 +231,7 @@ final class QuickControlsLogic {
         return lowerConfigName.contains("light")
                 || lowerConfigName.contains("lamp")
                 || lowerConfigName.contains("chamber")
+                || lowerConfigName.contains("cavity")
                 || lowerConfigName.contains("led");
     }
 
@@ -328,7 +329,8 @@ final class QuickControlsLogic {
     private static int lightScore(Light light) {
         String lower = light.configName.toLowerCase(Locale.ROOT);
         int score = 0;
-        if (lower.contains("chamber")) {
+        // « cavity » : nom réel de la lumière U1 (led cavity_led).
+        if (lower.contains("chamber") || lower.contains("cavity")) {
             score += 40;
         }
         if (lower.contains("light")) {
@@ -338,6 +340,7 @@ final class QuickControlsLogic {
             score += 20;
         }
         if ("light".equals(lower) || "chamber_light".equals(lower)
+                || "cavity_led".equals(lower)
                 || "caselight".equals(lower) || "case_light".equals(lower)) {
             score += 10;
         }

@@ -74,7 +74,7 @@ echo "Compilation des ressources…"
     --manifest "$PROJECT_DIR/AndroidManifest.xml" \
     --java "$BUILD_DIR/gen" \
     --min-sdk-version 26 --target-sdk-version 35 \
-    --version-code 41 --version-name 9.6 \
+    --version-code 42 --version-name 9.7 \
     -A "$PROJECT_DIR/assets" \
     -o "$BUILD_DIR/unsigned.apk" \
     "$BUILD_DIR/compiled/res.zip"

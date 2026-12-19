@@ -55,7 +55,7 @@ final class AppUpdateManager {
             }
         } catch (Exception ignored) {
         }
-        return "9.6";
+        return "9.7";
     }
 
     /** Démarrage : au plus une fois par jour, tout échec silencieux. */

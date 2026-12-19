@@ -6,6 +6,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -39,7 +40,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -127,6 +130,12 @@ final class MakerWorldView extends ScrollView {
     };
     private SeekBar previewSeek;
     private Button previewPlayButton;
+    /** Têtes voulues par filament du G-code tranché (v9.7). */
+    private int[] gcodeWantedHeads;
+    private boolean[] gcodeUsedSlots;
+    private int previewLayerIndex = -1;
+    private Bitmap toolheadBase;
+    private final Map<Integer, Bitmap> toolheadCache = new HashMap<>();
 
     MakerWorldView(Context context) {
         super(context);
@@ -215,7 +224,13 @@ final class MakerWorldView extends ScrollView {
 
     /** État MultiACE déjà lu par l’Accueil, pour proposer les bobines. */
     void setAceStateJson(String json) {
+        boolean firstState = this.aceStateJson == null && json != null;
         this.aceStateJson = json;
+        if (firstState && selected != null) {
+            // Les bobines réelles par tête viennent d'arriver :
+            // rafraîchir l'affectation des couleurs (v9.7).
+            renderDetailKeepingScroll();
+        }
     }
 
     static File libraryDir(Context context) {
@@ -371,6 +386,9 @@ final class MakerWorldView extends ScrollView {
         selectedThumbnail = null;
         previewPlaying = false;
         filamentToHead = null;
+        gcodeWantedHeads = null;
+        gcodeUsedSlots = null;
+        previewLayerIndex = -1;
         sliceOverrides = null;
         refreshLibrary(null);
         renderDetail();
@@ -440,6 +458,10 @@ final class MakerWorldView extends ScrollView {
                         selectedThumbnail = resultThumbnail;
                         if (resultSummary != null && resultSummary.ok) {
                             filamentToHead = defaultMapping(resultSummary);
+                        }
+                        if (resultGcode != null) {
+                            initGcodeAssignment(resultGcode,
+                                    resultPreview);
                         }
                         setStatus(resultError == null ? "" : resultError);
                         renderDetail();
@@ -515,28 +537,9 @@ final class MakerWorldView extends ScrollView {
         summary.setPadding(0, dp(6), 0, 0);
         step2.addView(summary);
 
-        // Mapping couleurs -> têtes, avec bobine ACE proposée.
+        // Mapping couleurs -> têtes, bobine ACE réelle par tête.
         if (!selectedSummary.filaments.isEmpty()) {
-            TextView mappingTitle = sectionTitle("Couleurs → têtes");
-            mappingTitle.setPadding(0, dp(12), 0, dp(2));
-            step2.addView(mappingTitle);
-            step2.addView(muted("Touche une tête pour la changer (T1 à T4). "
-                    + "La bobine proposée vient de tes ACE quand l’état est "
-                    + "connu : couleur la plus proche, même matériau d’abord."));
-            List<AceStateParser.Slot> spools = occupiedSpools();
-            for (int i = 0; i < selectedSummary.filaments.size(); i++) {
-                step2.addView(mappingRow(i, spools));
-            }
-            if (selectedSummary.filaments.size() > 4) {
-                TextView warn = paddedMuted("Plus de 4 couleurs : le "
-                        + "tranchage sur le téléphone est limité à 4 têtes. "
-                        + "La conversion fusionnera les couleurs en trop "
-                        + "vers la tête choisie ci-dessus. MultiACE pourra "
-                        + "gérer plus de bobines plus tard, mais pas encore "
-                        + "au tranchage sur téléphone.");
-                warn.setTextColor(COLOR_ORANGE);
-                step2.addView(warn);
-            }
+            step2.addView(modelAssignmentBlock(false));
         }
 
         final boolean alreadyConverted = selected.getName()
@@ -560,6 +563,9 @@ final class MakerWorldView extends ScrollView {
                         + "touche pour changer."
                 : "Convertis d’abord le fichier (étape 2), puis tranche "
                         + "le fichier « -U1.3mf » ici même."));
+        if (!selectedSummary.filaments.isEmpty()) {
+            step3.addView(modelAssignmentBlock(true));
+        }
         if (sliceOverrides == null) {
             sliceOverrides = SlicerLogic.defaultsFromSummary(
                     selectedSummary);
@@ -765,8 +771,23 @@ final class MakerWorldView extends ScrollView {
         }
         final File model = selected;
         final ThreeMfConverter.Summary summary = selectedSummary;
-        final int[] mapping = filamentToHead == null
-                ? null : filamentToHead.clone();
+        final boolean isStl = model.getName().toLowerCase(Locale.ROOT)
+                .endsWith(".stl");
+        final boolean converted = model.getName()
+                .toLowerCase(Locale.ROOT).endsWith("-u1.3mf");
+        // STL : géométrie sur T1, pas de choix de tête. Modèle
+        // converti avec têtes modifiées : reconversion d'abord
+        // (l'affectation géométrique vit dans le .3mf), puis
+        // tranchage en identité. Jamais de températures déplacées
+        // sans la géométrie.
+        final boolean reconvertFirst = converted && summary != null
+                && ColorAssignmentLogic.mappingChanged(
+                        ColorAssignmentLogic.identityMapping(
+                                summary.filaments.size()),
+                        filamentToHead);
+        final int[] mapping = isStl
+                ? ColorAssignmentLogic.identityMapping(1)
+                : filamentToHead == null ? null : filamentToHead.clone();
         final SlicerLogic.Overrides overrides = sliceOverrides;
         if (sliceHereButton != null) {
             sliceHereButton.setEnabled(false);
@@ -782,8 +803,63 @@ final class MakerWorldView extends ScrollView {
                 + "ouverte, ça peut prendre un moment selon le modèle.");
         network.execute(new Runnable() {
             @Override public void run() {
+                ThreeMfConverter.Summary sliceSummary = summary;
+                int[] sliceMapping = mapping;
+                String reconvertError = null;
+                if (reconvertFirst) {
+                    try {
+                        ThreeMfConverter.Result result =
+                                ThreeMfConverter.convert(readAll(model),
+                                        mapping);
+                        if (!result.ok) {
+                            reconvertError = "Reconversion avec les "
+                                    + "nouvelles têtes impossible : "
+                                    + result.error;
+                        } else {
+                            writeAll(model, result.data);
+                            sliceSummary = result.summary;
+                            sliceMapping = ColorAssignmentLogic
+                                    .identityMapping(
+                                            sliceSummary.filaments.size());
+                            // Resynchroniser l'écran : le fichier
+                            // porte maintenant ces têtes, un second
+                            // tranchage ne doit pas ré-appliquer
+                            // le mapping.
+                            final ThreeMfConverter.Summary synced =
+                                    sliceSummary;
+                            mainHandler.post(new Runnable() {
+                                @Override public void run() {
+                                    if (selected != null && model
+                                            .getAbsolutePath().equals(
+                                                    selected
+                                                            .getAbsolutePath())) {
+                                        selectedSummary = synced;
+                                        filamentToHead = ColorAssignmentLogic
+                                                .identityMapping(synced
+                                                        .filaments.size());
+                                    }
+                                }
+                            });
+                        }
+                    } catch (Exception e) {
+                        reconvertError = "Reconversion avec les "
+                                + "nouvelles têtes impossible : "
+                                + e.getMessage();
+                    }
+                }
+                if (reconvertError != null) {
+                    final String error = reconvertError;
+                    mainHandler.post(new Runnable() {
+                        @Override public void run() {
+                            setStatus(error);
+                            renderDetailKeepingScroll();
+                        }
+                    });
+                    return;
+                }
                 final SlicerEngine.Outcome outcome = SlicerEngine.slice(
-                        getContext(), model, summary, mapping, overrides,
+                        getContext(), model, sliceSummary, sliceMapping,
+                        overrides,
                         new SlicerEngine.Progress() {
                             @Override public void onProgress(
                                     final int percentage,
@@ -853,10 +929,256 @@ final class MakerWorldView extends ScrollView {
         });
     }
 
-    private View mappingRow(final int index,
-                            List<AceStateParser.Slot> spools) {
-        ThreeMfConverter.Filament filament =
-                selectedSummary.filaments.get(index);
+    // ------------------------------------- Affectation des couleurs
+
+    private interface HeadChangeListener {
+        void onHead(int newHead);
+    }
+
+    /** Bobine réelle de chaque tête, d'après l'état MultiACE lu. */
+    private ColorAssignmentLogic.HeadSpool[] headSpools() {
+        AceStateParser.State state = aceStateJson == null
+                ? null : AceStateParser.parse(aceStateJson);
+        return ColorAssignmentLogic.resolveHeads(state);
+    }
+
+    private void renderDetailKeepingScroll() {
+        final int scrollY = getScrollY();
+        if (previewSeek != null) {
+            previewLayerIndex = previewSeek.getProgress();
+        }
+        renderDetail();
+        post(new Runnable() {
+            @Override public void run() {
+                scrollTo(0, scrollY);
+            }
+        });
+    }
+
+    /**
+     * Bloc « Couleurs avant impression » du modèle (étapes 2 et 3,
+     * même mapping partagé) : pastille du modèle → tête T1-T4 au
+     * toucher (dessin de tête, tube à la couleur de la bobine
+     * réelle) → bobine ACE présente sur cette tête, avec
+     * avertissement si absente ou matière différente.
+     */
+    private View modelAssignmentBlock(boolean step3) {
+        LinearLayout box = new LinearLayout(getContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        TextView title = sectionTitle("Couleurs avant impression");
+        title.setPadding(0, dp(12), 0, dp(2));
+        box.addView(title);
+        final boolean isStl = selected.getName().toLowerCase(Locale.ROOT)
+                .endsWith(".stl");
+        final boolean converted = selected.getName()
+                .toLowerCase(Locale.ROOT).endsWith("-u1.3mf");
+        box.addView(muted(isStl
+                ? "Fichier STL : une seule couleur, imprimée sur T1. "
+                        + "Vérifie la bobine présente sur T1."
+                : step3 && converted
+                ? "Dernière vérification avant de trancher : touche "
+                        + "une tête pour changer l'affectation. Le choix "
+                        + "part réellement dans le tranchage."
+                : step3
+                ? "Touche une tête pour changer l'affectation, puis "
+                        + "convertis (étape 2) : c'est là qu'elle est "
+                        + "appliquée, avant le tranchage."
+                : "Touche une tête pour la changer (T1 à T4). "
+                        + "L'affectation est appliquée à la conversion, "
+                        + "puis au tranchage."));
+        ColorAssignmentLogic.HeadSpool[] heads = headSpools();
+        List<AceStateParser.Slot> spools = occupiedSpools();
+        for (int i = 0; i < selectedSummary.filaments.size(); i++) {
+            final int index = i;
+            ThreeMfConverter.Filament filament =
+                    selectedSummary.filaments.get(i);
+            StringBuilder label = new StringBuilder("Couleur ")
+                    .append(index + 1);
+            if (!filament.color.isEmpty()) {
+                label.append(" · ").append(filament.color);
+            }
+            if (!filament.type.isEmpty()) {
+                label.append(" · ").append(filament.type);
+            }
+            if (!filament.nozzleTemp.isEmpty()) {
+                label.append(" · ").append(filament.nozzleTemp)
+                        .append(" °C");
+            }
+            int head = filamentToHead != null
+                    && index < filamentToHead.length
+                    ? filamentToHead[index] : Math.min(index, 3);
+            String proposed = ColorAssignmentLogic.warningFor(
+                    filament.type, heads[head])
+                    == ColorAssignmentLogic.Warning.OK
+                    ? "" : proposedSpool(filament, spools);
+            box.addView(assignmentRow(label.toString(), filament.color,
+                    filament.type, head, heads[head], !isStl, proposed,
+                    new HeadChangeListener() {
+                        @Override public void onHead(int newHead) {
+                            filamentToHead[index] = newHead;
+                            renderDetailKeepingScroll();
+                        }
+                    }));
+        }
+        if (selectedSummary.filaments.size() > 4) {
+            TextView warn = paddedMuted("Plus de 4 couleurs : le "
+                    + "tranchage sur le téléphone est limité à 4 têtes. "
+                    + "La conversion fusionnera les couleurs en trop "
+                    + "vers la tête choisie ci-dessus. MultiACE pourra "
+                    + "gérer plus de bobines plus tard, mais pas encore "
+                    + "au tranchage sur téléphone.");
+            warn.setTextColor(COLOR_ORANGE);
+            box.addView(warn);
+        } else if (ColorAssignmentLogic
+                .duplicateHeadAmongFirstFour(filamentToHead)) {
+            TextView warn = paddedMuted("⚠ Deux couleurs partent sur "
+                    + "la même tête : une seule bobine les imprimera "
+                    + "toutes les deux.");
+            warn.setTextColor(COLOR_ORANGE);
+            box.addView(warn);
+        }
+        if (converted && ColorAssignmentLogic.mappingChanged(
+                ColorAssignmentLogic.identityMapping(
+                        selectedSummary.filaments.size()),
+                filamentToHead)) {
+            TextView note = paddedMuted("Têtes modifiées après "
+                    + "conversion : « Trancher ici » reconvertira "
+                    + "d'abord le modèle avec ces têtes, puis "
+                    + "tranchera. Pour le slicer externe, reconvertis "
+                    + "d'abord (étape 2).");
+            note.setTextColor(COLOR_ORANGE);
+            box.addView(note);
+        }
+        return box;
+    }
+
+    /** Filaments du G-code tranché : têtes figées = identité. */
+    private void initGcodeAssignment(MakerWorldLogic.GcodeSummary gcode,
+                                     GcodePreviewLogic.Preview preview) {
+        int count = gcode == null ? 0 : gcode.filamentCount;
+        if (preview != null) {
+            count = Math.max(count, preview.filamentColors.size());
+            count = Math.max(count, preview.filamentTypes.size());
+            for (int i = 0; i < Math.min(4, preview.toolsUsed.length);
+                    i++) {
+                if (preview.toolsUsed[i]) {
+                    count = Math.max(count, i + 1);
+                }
+            }
+        }
+        count = Math.min(ColorAssignmentLogic.HEAD_COUNT, count);
+        gcodeWantedHeads = ColorAssignmentLogic.identityMapping(count);
+        gcodeUsedSlots = new boolean[count];
+        for (int i = 0; i < count; i++) {
+            gcodeUsedSlots[i] = preview == null
+                    || i >= preview.toolsUsed.length
+                    || preview.toolsUsed[i]
+                    || !anyToolUsed(preview);
+        }
+    }
+
+    private boolean anyToolUsed(GcodePreviewLogic.Preview preview) {
+        for (boolean used : preview.toolsUsed) {
+            if (used) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Vrai si l'affectation voulue diffère du G-code tranché. */
+    private boolean gcodeAssignmentChanged() {
+        return gcodeWantedHeads != null && ColorAssignmentLogic
+                .mappingChanged(ColorAssignmentLogic.identityMapping(
+                        gcodeWantedHeads.length), gcodeWantedHeads);
+    }
+
+    /**
+     * Bloc affectation du projet déjà tranché, comme l'application
+     * officielle : chaque filament du G-code → tête T1-T4 → bobine
+     * ACE réelle. Un changement après tranchage n'est jamais
+     * appliqué en réécrivant le G-code (macros et températures par
+     * extrudeur) : il impose de re-trancher, et l'envoi est bloqué
+     * en attendant.
+     */
+    private View gcodeAssignmentBlock() {
+        LinearLayout box = new LinearLayout(getContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        TextView title = sectionTitle("Couleurs avant impression");
+        title.setPadding(0, dp(12), 0, dp(2));
+        box.addView(title);
+        if (gcodeWantedHeads == null || gcodeWantedHeads.length == 0) {
+            box.addView(muted("Filaments du G-code non lisibles : "
+                    + "vérifie les bobines sur les têtes avant "
+                    + "d'imprimer."));
+            return box;
+        }
+        box.addView(muted("Chaque filament du projet tranché et la "
+                + "tête qui l'imprimera, avec la bobine ACE réelle "
+                + "sur cette tête. Touche une tête pour changer "
+                + "l'affectation."));
+        ColorAssignmentLogic.HeadSpool[] heads = headSpools();
+        for (int i = 0; i < gcodeWantedHeads.length; i++) {
+            if (gcodeUsedSlots != null && i < gcodeUsedSlots.length
+                    && !gcodeUsedSlots[i]) {
+                continue;
+            }
+            final int slot = i;
+            String color = selectedPreview != null
+                    && slot < selectedPreview.filamentColors.size()
+                    ? selectedPreview.filamentColors.get(slot) : "";
+            String type = selectedPreview != null
+                    && slot < selectedPreview.filamentTypes.size()
+                    ? selectedPreview.filamentTypes.get(slot) : "";
+            StringBuilder label = new StringBuilder("Filament ")
+                    .append(slot + 1).append(" du G-code");
+            if (!color.isEmpty()) {
+                label.append(" · ").append(color);
+            }
+            if (!type.isEmpty()) {
+                label.append(" · ").append(type);
+            }
+            label.append(" · tranché pour T").append(slot + 1);
+            int head = gcodeWantedHeads[slot];
+            box.addView(assignmentRow(label.toString(), color, type,
+                    head, heads[head], true, "",
+                    new HeadChangeListener() {
+                        @Override public void onHead(int newHead) {
+                            gcodeWantedHeads[slot] = newHead;
+                            renderDetailKeepingScroll();
+                        }
+                    }));
+        }
+        if (gcodeAssignmentChanged()) {
+            TextView banner = paddedMuted("⚠ Affectation modifiée "
+                    + "après tranchage : le G-code contient les "
+                    + "températures et macros de chaque tête, on ne "
+                    + "peut pas le réécrire sans risque. Re-tranche le "
+                    + "modèle avec ces têtes (étape 2/3 du modèle), "
+                    + "ou reviens aux têtes du G-code ci-dessous. "
+                    + "Envoi bloqué en attendant.");
+            banner.setTextColor(COLOR_RED);
+            box.addView(banner);
+            Button reset = secondaryButton(
+                    "Revenir aux têtes du G-code");
+            reset.setOnClickListener(new OnClickListener() {
+                @Override public void onClick(View v) {
+                    gcodeWantedHeads = ColorAssignmentLogic
+                            .identityMapping(gcodeWantedHeads.length);
+                    renderDetailKeepingScroll();
+                }
+            });
+            box.addView(reset, topMargin(matchWrap(), 8));
+        }
+        return box;
+    }
+
+    /** Une ligne : pastille modèle → tête (dessin) → bobine réelle. */
+    private View assignmentRow(String label, String modelColor,
+                               String modelType, final int head,
+                               ColorAssignmentLogic.HeadSpool spool,
+                               boolean headEditable, String proposed,
+                               final HeadChangeListener listener) {
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -864,50 +1186,107 @@ final class MakerWorldView extends ScrollView {
 
         View chip = new View(getContext());
         GradientDrawable chipBg = new GradientDrawable();
-        chipBg.setColor(parseColor(filament.color));
+        chipBg.setColor(parseColor(modelColor));
         chipBg.setCornerRadius(dp(6));
         chipBg.setStroke(dp(1), COLOR_BORDER);
         chip.setBackground(chipBg);
+        chip.setContentDescription("Couleur du modèle " + modelColor);
         row.addView(chip, new LinearLayout.LayoutParams(dp(26), dp(26)));
 
         LinearLayout texts = new LinearLayout(getContext());
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.setPadding(dp(10), 0, dp(8), 0);
-        TextView label = new TextView(getContext());
-        StringBuilder text = new StringBuilder("Couleur ").append(index + 1);
-        if (!filament.color.isEmpty()) {
-            text.append(" · ").append(filament.color);
+        TextView labelText = new TextView(getContext());
+        labelText.setText(label);
+        labelText.setTextColor(COLOR_TEXT);
+        labelText.setTextSize(13);
+        texts.addView(labelText);
+        TextView spoolText = muted(ColorAssignmentLogic.spoolLine(spool));
+        spoolText.setTextSize(12);
+        texts.addView(spoolText);
+        String warning = ColorAssignmentLogic.warningText(modelType, spool);
+        if (!warning.isEmpty()) {
+            TextView warnText = muted(warning);
+            warnText.setTextSize(12);
+            warnText.setTextColor(ColorAssignmentLogic.warningFor(
+                    modelType, spool)
+                    == ColorAssignmentLogic.Warning.UNKNOWN
+                    ? COLOR_MUTED : COLOR_ORANGE);
+            texts.addView(warnText);
         }
-        if (!filament.type.isEmpty()) {
-            text.append(" · ").append(filament.type);
-        }
-        if (!filament.nozzleTemp.isEmpty()) {
-            text.append(" · ").append(filament.nozzleTemp).append(" °C");
-        }
-        label.setText(text.toString());
-        label.setTextColor(COLOR_TEXT);
-        label.setTextSize(13);
-        texts.addView(label);
-        String spool = proposedSpool(filament, spools);
-        if (!spool.isEmpty()) {
-            TextView spoolText = muted(spool);
-            spoolText.setTextSize(12);
-            texts.addView(spoolText);
+        if (proposed != null && !proposed.isEmpty()) {
+            TextView proposedText = muted(proposed
+                    + " — charge-la sur T" + (head + 1)
+                    + " ou choisis sa tête.");
+            proposedText.setTextSize(12);
+            texts.addView(proposedText);
         }
         row.addView(texts, new LinearLayout.LayoutParams(
                 0, LayoutParams.WRAP_CONTENT, 1f));
 
-        final Button head = smallButton("T" + (filamentToHead[index] + 1));
-        head.setContentDescription("Tête pour la couleur " + (index + 1)
-                + ", toucher pour changer");
-        head.setOnClickListener(new OnClickListener() {
-            @Override public void onClick(View v) {
-                filamentToHead[index] = (filamentToHead[index] + 1) % 4;
-                head.setText("T" + (filamentToHead[index] + 1));
-            }
-        });
-        row.addView(head);
+        row.addView(headDrawing(spool));
+        final Button headButton = smallButton("T" + (head + 1));
+        headButton.setContentDescription("Tête T" + (head + 1)
+                + (headEditable ? ", toucher pour changer" : ""));
+        headButton.setEnabled(headEditable);
+        if (headEditable) {
+            headButton.setOnClickListener(new OnClickListener() {
+                @Override public void onClick(View v) {
+                    listener.onHead(ColorAssignmentLogic.nextHead(head));
+                }
+            });
+        }
+        LinearLayout.LayoutParams buttonParams =
+                new LinearLayout.LayoutParams(
+                        LayoutParams.WRAP_CONTENT,
+                        LayoutParams.WRAP_CONTENT);
+        buttonParams.leftMargin = dp(6);
+        row.addView(headButton, buttonParams);
         return row;
+    }
+
+    /**
+     * Dessin de tête de l'Accueil (toolhead_dessin), tube recoloré
+     * à la couleur de la bobine réelle de la tête, neutre si
+     * absente ou inconnue. Bitmaps cachés par couleur.
+     */
+    private ImageView headDrawing(ColorAssignmentLogic.HeadSpool spool) {
+        ImageView image = new ImageView(getContext());
+        int tube = ToolheadDrawingLogic.tubeColor(
+                spool != null && spool.present && !spool.color.isEmpty()
+                        ? parseColor(spool.color) : 0,
+                spool == null || !spool.present);
+        Bitmap bitmap = toolheadCache.get(tube);
+        if (bitmap == null) {
+            if (toolheadBase == null) {
+                toolheadBase = BitmapFactory.decodeResource(
+                        getResources(), R.drawable.toolhead_dessin);
+            }
+            if (toolheadBase != null) {
+                bitmap = toolheadBase.copy(Bitmap.Config.ARGB_8888, true);
+                int width = bitmap.getWidth();
+                int height = bitmap.getHeight();
+                int[] pixels = new int[width * height];
+                bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
+                for (int p = 0; p < pixels.length; p++) {
+                    pixels[p] = ToolheadDrawingLogic.recolorPixel(
+                            pixels[p], tube);
+                }
+                bitmap.setPixels(pixels, 0, width, 0, 0, width, height);
+                if (toolheadCache.size() >= 24) {
+                    toolheadCache.clear();
+                }
+                toolheadCache.put(tube, bitmap);
+            }
+        }
+        if (bitmap != null) {
+            image.setImageBitmap(bitmap);
+        }
+        image.setContentDescription("Tête T"
+                + ((spool == null ? 0 : spool.head) + 1));
+        image.setLayoutParams(new LinearLayout.LayoutParams(
+                dp(40), dp(40)));
+        return image;
     }
 
     private List<AceStateParser.Slot> occupiedSpools() {
@@ -1010,6 +1389,19 @@ final class MakerWorldView extends ScrollView {
 
     private void sendToSlicer() {
         if (selected == null) {
+            return;
+        }
+        if (selected.getName().toLowerCase(Locale.ROOT)
+                .endsWith("-u1.3mf") && selectedSummary != null
+                && ColorAssignmentLogic.mappingChanged(
+                        ColorAssignmentLogic.identityMapping(
+                                selectedSummary.filaments.size()),
+                        filamentToHead)) {
+            Toast.makeText(getContext(),
+                    "Têtes modifiées après conversion : reconvertis "
+                            + "d'abord (étape 2) pour appliquer "
+                            + "l'affectation, puis envoie au slicer.",
+                    Toast.LENGTH_LONG).show();
             return;
         }
         Uri uri = ShareFileProvider.uriFor(getContext(), selected);
@@ -1199,7 +1591,9 @@ final class MakerWorldView extends ScrollView {
             final int layers = selectedPreview.layerCount();
             previewSeek = new SeekBar(getContext());
             previewSeek.setMax(Math.max(0, layers - 1));
-            previewSeek.setProgress(layers - 1);
+            previewSeek.setProgress(previewLayerIndex >= 0
+                    && previewLayerIndex < layers
+                    ? previewLayerIndex : layers - 1);
             final GcodePreviewLogic.Preview previewRef = selectedPreview;
             previewSeek.setOnSeekBarChangeListener(
                     new SeekBar.OnSeekBarChangeListener() {
@@ -1237,6 +1631,7 @@ final class MakerWorldView extends ScrollView {
             });
             step3.addView(previewPlayButton, topMargin(matchWrap(), 6));
         }
+        step3.addView(gcodeAssignmentBlock());
         uploadProgressBar = new ProgressBar(getContext(), null,
                 android.R.attr.progressBarStyleHorizontal);
         uploadProgressBar.setMax(100);
@@ -1245,13 +1640,17 @@ final class MakerWorldView extends ScrollView {
         step3.addView(uploadProgressBar, topMargin(matchWrap(), 10));
         uploadProgressText = muted("");
         step3.addView(uploadProgressText);
-        Button print = primaryButton("Envoyer à l’imprimante et imprimer");
+        Button print = primaryButton(gcodeAssignmentChanged()
+                ? "Re-trancher pour appliquer les têtes"
+                : "Envoyer à l’imprimante et imprimer");
+        print.setEnabled(!gcodeAssignmentChanged());
         print.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) { confirmPrint(); }
         });
         step3.addView(print, topMargin(matchWrap(), 12));
         Button uploadOnly = secondaryButton(
                 "Envoyer en attente, sans lancer");
+        uploadOnly.setEnabled(!gcodeAssignmentChanged());
         uploadOnly.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) { uploadGcode(false); }
         });
@@ -1288,13 +1687,65 @@ final class MakerWorldView extends ScrollView {
         detailBox.addView(step3);
     }
 
+    /** Résumé filament → tête → bobine, pour la confirmation. */
+    private String gcodeAssignmentSummary() {
+        if (gcodeWantedHeads == null || gcodeWantedHeads.length == 0) {
+            return "";
+        }
+        ColorAssignmentLogic.HeadSpool[] heads = headSpools();
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < gcodeWantedHeads.length; i++) {
+            if (gcodeUsedSlots != null && i < gcodeUsedSlots.length
+                    && !gcodeUsedSlots[i]) {
+                continue;
+            }
+            String color = selectedPreview != null
+                    && i < selectedPreview.filamentColors.size()
+                    ? selectedPreview.filamentColors.get(i) : "";
+            String type = selectedPreview != null
+                    && i < selectedPreview.filamentTypes.size()
+                    ? selectedPreview.filamentTypes.get(i) : "";
+            int head = gcodeWantedHeads[i];
+            if (text.length() > 0) {
+                text.append("\n");
+            }
+            text.append("Filament ").append(i + 1);
+            if (!color.isEmpty()) {
+                text.append(' ').append(color);
+            }
+            if (!type.isEmpty()) {
+                text.append(' ').append(type);
+            }
+            text.append(" → ")
+                    .append(ColorAssignmentLogic.spoolLine(heads[head]));
+            String warning = ColorAssignmentLogic.warningText(
+                    type, heads[head]);
+            if (!warning.isEmpty()) {
+                text.append("\n").append(warning);
+            }
+        }
+        return text.toString();
+    }
+
     private void confirmPrint() {
         if (selected == null || busy) {
+            return;
+        }
+        if (gcodeAssignmentChanged()) {
+            Toast.makeText(getContext(),
+                    "Affectation modifiée après tranchage : "
+                            + "re-tranche le modèle avec ces têtes.",
+                    Toast.LENGTH_LONG).show();
             return;
         }
         StringBuilder message = new StringBuilder(selected.getName());
         if (selectedGcode != null && selectedGcode.ok) {
             message.append("\n").append(selectedGcode.summaryText());
+        }
+        String assignment = gcodeAssignmentSummary();
+        if (!assignment.isEmpty()) {
+            message.append("\n\nCouleurs avant impression :\n")
+                    .append(assignment);
         }
         message.append("\n\nPlateau libre et propre ? L’imprimante "
                 + "démarrera immédiatement. Surveille la première couche.");
@@ -1314,6 +1765,14 @@ final class MakerWorldView extends ScrollView {
 
     private void uploadGcode(final boolean startAfter) {
         if (busy || selected == null) {
+            return;
+        }
+        if (gcodeAssignmentChanged()) {
+            // Jamais d'envoi d'un G-code dont l'affectation voulue
+            // diffère de celle tranchée : re-tranchage obligatoire.
+            setStatus("Affectation modifiée après tranchage : "
+                    + "re-tranche le modèle avec ces têtes, ou reviens "
+                    + "aux têtes du G-code.");
             return;
         }
         final String origin = serverUrl == null
@@ -1390,6 +1849,10 @@ final class MakerWorldView extends ScrollView {
                                             ? "impression en cours ou en pause."
                                             : "état de l’imprimante inconnu.");
                         } else {
+                            // Lumière de chambre (v9.7, réglage activé
+                            // par défaut) : découverte + allumage juste
+                            // avant le lancement, échec sans conséquence.
+                            PrintLight.turnOnBeforePrint(getContext(), origin);
                             int code = httpPostEmpty(origin
                                     + "/printer/print/start?filename="
                                     + Uri.encode(file.getName(), "/"));

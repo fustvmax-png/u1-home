@@ -30,6 +30,8 @@ final class GcodePreviewLogic {
     static final class Preview {
         final List<Layer> layers = new ArrayList<>();
         final List<String> filamentColors = new ArrayList<>();
+        /** Matières par extrudeur (; filament_type), v9.7. */
+        final List<String> filamentTypes = new ArrayList<>();
         final boolean[] toolsUsed = new boolean[8];
         long totalSegments;
         int keptSegments;
@@ -116,6 +118,8 @@ final class GcodePreviewLogic {
                 } else if (line.contains("filament_colour")
                         || line.contains("filament_color")) {
                     parseColors(line, preview.filamentColors);
+                } else if (isFilamentTypeLine(line)) {
+                    parseTypes(line, preview.filamentTypes);
                 }
                 continue;
             }
@@ -240,6 +244,33 @@ final class GcodePreviewLogic {
         preview.ok = !preview.layers.isEmpty()
                 && preview.totalSegments > 0;
         return preview;
+    }
+
+    /** « ; filament_type = PLA;PETG », pas les clés voisines. */
+    private static boolean isFilamentTypeLine(String line) {
+        String trimmed = line.substring(1).trim();
+        if (!trimmed.startsWith("filament_type")
+                || trimmed.length() <= "filament_type".length()) {
+            return false;
+        }
+        char next = trimmed.charAt("filament_type".length());
+        return next == ' ' || next == '=' || next == '\t';
+    }
+
+    private static void parseTypes(String line, List<String> out) {
+        if (!out.isEmpty()) {
+            return;
+        }
+        int eq = line.indexOf('=');
+        if (eq < 0) {
+            return;
+        }
+        for (String part : line.substring(eq + 1).split("[;,]")) {
+            out.add(part.trim());
+        }
+        while (!out.isEmpty() && out.get(out.size() - 1).isEmpty()) {
+            out.remove(out.size() - 1);
+        }
     }
 
     private static void parseColors(String line, List<String> out) {

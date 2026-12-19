@@ -8,17 +8,17 @@ Elle ne contient l'adresse d'aucune imprimante : chacun configure la sienne au p
 
 ## Télécharger
 
-La version **9.6** est disponible dans les Releases GitHub :
+La version **9.7** est disponible dans les Releases GitHub :
 
-https://github.com/fustvmax-png/u1-home/releases/tag/v9.6
+https://github.com/fustvmax-png/u1-home/releases/tag/v9.7
 
-Télécharge le fichier `U1Home96.apk` dans les Assets de la release.
+Télécharge le fichier `U1Home97.apk` dans les Assets de la release.
 
 **Mises à jour automatiques** : à partir de la 9.5, l'application vérifie toute seule les nouvelles versions publiées ici (au démarrage, une fois par jour, ou à tout moment dans Plus → Vérifier les mises à jour) et propose de les télécharger et de les installer en un toucher.
 
 ## Installation
 
-1. Ouvre le fichier `U1Home96.apk` sur ton téléphone.
+1. Ouvre le fichier `U1Home97.apk` sur ton téléphone.
 2. Android demandera d'autoriser l'installation depuis cette source (l'application ne vient pas du Play Store) : accepte.
 3. Ouvre U1 Home.
 4. Entre l'adresse IP de **ta** Snapmaker U1, puis touche « Tester et enregistrer ».
@@ -32,7 +32,7 @@ Les mises à jour s'installent par-dessus, sans désinstaller : profils, réglag
 - **Accueil** : état de l'imprimante, caméra en direct (WebRTC), têtes T1-T4 en dessin aux vraies couleurs de bobine, températures, progression et temps restant, Pause / Annuler / arrêt d'urgence avec confirmation, écran miroir tactile.
 - **Fichiers** : fichiers de l'imprimante avec vignettes, lancement confirmé, suppression même pendant une impression (sauf le fichier en cours).
 - **MultiACE** : photo du vrai ACE Pro, bobines aux vraies couleurs synchronisées dans les deux sens avec la page web MultiACE, Charger / Décharger / Modifier couleur-matériau-quantité, séchage. Charger/Décharger par tête pour les utilisateurs sans ACE.
-- **MakerWorld → U1** (dans Plus) : récupérer un modèle MakerWorld avec son profil d'impression, le convertir pour la U1 (4 couleurs maximum), le trancher **dans l'application** avec le moteur Snapmaker Orca intégré, aperçu 3D du fichier tranché tournable au doigt avec curseur de couches, miniature image dans le G-code, envoi et impression après confirmation « Plateau libre et propre ? ».
+- **MakerWorld → U1** (dans Plus) : récupérer un modèle MakerWorld avec son profil d'impression, le convertir pour la U1 (4 couleurs maximum), le trancher **dans l'application** avec le moteur Snapmaker Orca intégré, aperçu 3D du fichier tranché tournable au doigt avec curseur de couches, miniature image dans le G-code, envoi et impression après confirmation « Plateau libre et propre ? ». **Couleurs avant impression** : chaque couleur du projet s'affecte à une tête T1-T4 précise (bobine ACE réelle affichée, avertissement si absente ou mauvaise matière) avant tranchage ; changer une tête sur un G-code déjà tranché impose de re-trancher. **Lumière** : allumée automatiquement au lancement d'une impression depuis l'application (désactivable dans Plus → Réglages).
 - **Plus** : historique des impressions (suppression un par un, compteurs d'entretien préservés), entretien, alerte firmware paxx12 (releases et build de développement, sans installation automatique), **vérification des mises à jour de l'application**, photo caméra, timelapse activable, notifications d'impression activables, widgets caméra et Impression.
 
 > ⚠️ **Slicer intégré expérimental — testé en impression par [@Brunofly51](https://github.com/Brunofly51), petites modifications à venir**
@@ -45,7 +45,7 @@ Les mises à jour s'installent par-dessus, sans désinstaller : profils, réglag
 
 Le moteur de tranchage intégré est le moteur Snapmaker Orca porté en Android par le projet libre « Your One Slicer for Android », sous licence **GNU AGPL-3.0**. Voir `LICENSE` et `SOURCES-AGPL.txt` pour le texte complet et les adresses des sources correspondantes au tag exact utilisé.
 
-Ce dépôt contient les sources texte de U1 Home 9.6 (code Java, tests, profils, manifeste, script de construction). Les images binaires (`res/`) et la bibliothèque native du slicer (`jniLibs/`, binaire non modifié de la release v5.0.15 de Your One Slicer) ne sont pas dans ce dépôt : le connecteur utilisé pour la première publication n'accepte que des fichiers texte UTF-8. L'APK publié contient tout.
+Ce dépôt contient les sources texte de U1 Home 9.7 (code Java, tests, profils, manifeste, script de construction). Les images binaires (`res/`) et la bibliothèque native du slicer (`jniLibs/`, binaire non modifié de la release v5.0.15 de Your One Slicer) ne sont pas dans ce dépôt : le connecteur utilisé pour la première publication n'accepte que des fichiers texte UTF-8. L'APK publié contient tout.
 
 ## Construire
 

@@ -2753,6 +2753,40 @@ public class MainActivity extends Activity {
         notifHint.setPadding(0, dp(4), 0, dp(16));
         layout.addView(notifHint);
 
+        // Lumière de chambre au lancement (v9.7), activée par défaut.
+        final android.widget.Switch printLightSwitch =
+                new android.widget.Switch(this);
+        printLightSwitch.setText("Allumer la lumière à l’impression");
+        printLightSwitch.setTextColor(COLOR_TEXT);
+        printLightSwitch.setTextSize(15);
+        printLightSwitch.setChecked(PrintLight.isEnabled(this));
+        printLightSwitch.setOnCheckedChangeListener(
+                new android.widget.CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(
+                            android.widget.CompoundButton button, boolean checked) {
+                        PrintLight.setEnabled(MainActivity.this, checked);
+                        Toast.makeText(MainActivity.this, checked
+                                        ? "Lumière allumée au lancement "
+                                                + "des impressions."
+                                        : "Lumière inchangée au lancement "
+                                                + "des impressions.",
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+        layout.addView(printLightSwitch);
+        TextView printLightHint = new TextView(this);
+        printLightHint.setText("Allume la lumière de la chambre juste "
+                + "avant de lancer une impression depuis l’application "
+                + "(Fichiers ou MakerWorld), pour bien voir la première "
+                + "couche et la caméra. La lumière est détectée "
+                + "automatiquement sur l’imprimante ; si elle ne répond "
+                + "pas, l’impression démarre quand même. Ne concerne "
+                + "pas les lancements depuis l’écran de l’imprimante.");
+        printLightHint.setTextColor(COLOR_MUTED);
+        printLightHint.setTextSize(12);
+        printLightHint.setPadding(0, dp(4), 0, dp(16));
+        layout.addView(printLightHint);
+
         // Timelapse automatique (v5.0), désactivé par défaut.
         final android.widget.Switch timelapseSwitch =
                 new android.widget.Switch(this);

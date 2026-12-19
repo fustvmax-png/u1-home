@@ -1290,6 +1290,10 @@ final class FilesView extends LinearLayout {
                             + "lancement annulé.";
                 } else {
                     try {
+                        // Lumière de chambre (v9.7, réglage activé
+                        // par défaut) : découverte + allumage juste
+                        // avant le lancement, échec sans conséquence.
+                        PrintLight.turnOnBeforePrint(getContext(), origin);
                         int code = httpPostEmpty(origin
                                 + "/printer/print/start?filename="
                                 + Uri.encode(file.path, "/"));

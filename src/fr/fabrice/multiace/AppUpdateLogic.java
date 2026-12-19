@@ -141,8 +141,10 @@ final class AppUpdateLogic {
 
     /**
      * Lit la réponse JSON de releases/latest. Null si brouillon,
-     * pré-version, tag illisible ou forme inattendue. L'asset
-     * retenu est le premier .apk en https.
+     * pré-version, tag illisible ou forme inattendue. Depuis la
+     * v10.2, deux APK sont publiés (…FR.apk / …EN.apk) : l'asset
+     * retenu est celui de la langue active, sinon le premier
+     * .apk en https (anciennes releases à un seul APK).
      */
     static Release parseRelease(String json) {
         Object parsed;
@@ -169,6 +171,9 @@ final class AppUpdateLogic {
         release.htmlUrl = httpsOrEmpty(stringValue(map.get("html_url")));
         Object assets = map.get("assets");
         if (assets instanceof List) {
+            String wantedSuffix = I18n.isEnglish() ? "en.apk" : "fr.apk";
+            Map<?, ?> fallback = null;
+            Map<?, ?> chosen = null;
             for (Object item : (List<?>) assets) {
                 if (!(item instanceof Map)) {
                     continue;
@@ -177,15 +182,28 @@ final class AppUpdateLogic {
                 String name = stringValue(asset.get("name"));
                 String url = httpsOrEmpty(
                         stringValue(asset.get("browser_download_url")));
-                if (name.toLowerCase(Locale.ROOT).endsWith(".apk")
-                        && !url.isEmpty()) {
-                    release.apkName = safeApkName(name);
-                    release.apkUrl = url;
-                    Object size = asset.get("size");
-                    if (size instanceof Number) {
-                        release.apkSize = ((Number) size).longValue();
-                    }
+                if (!name.toLowerCase(Locale.ROOT).endsWith(".apk")
+                        || url.isEmpty()) {
+                    continue;
+                }
+                if (fallback == null) {
+                    fallback = asset;
+                }
+                if (name.toLowerCase(Locale.ROOT)
+                        .endsWith(wantedSuffix)) {
+                    chosen = asset;
                     break;
+                }
+            }
+            Map<?, ?> asset = chosen != null ? chosen : fallback;
+            if (asset != null) {
+                release.apkName = safeApkName(
+                        stringValue(asset.get("name")));
+                release.apkUrl = httpsOrEmpty(stringValue(
+                        asset.get("browser_download_url")));
+                Object size = asset.get("size");
+                if (size instanceof Number) {
+                    release.apkSize = ((Number) size).longValue();
                 }
             }
         }
@@ -211,7 +229,7 @@ final class AppUpdateLogic {
         String cleaned = out.toString();
         if (!cleaned.toLowerCase(Locale.ROOT).endsWith(".apk")
                 || cleaned.length() <= 4) {
-            return "U1Home-mise-a-jour.apk";
+            return I18n.t("U1Home-mise-a-jour.apk");
         }
         return cleaned;
     }

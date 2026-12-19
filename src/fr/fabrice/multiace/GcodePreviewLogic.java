@@ -58,12 +58,12 @@ final class GcodePreviewLogic {
 
         String dimensionsText() {
             if (!ok) {
-                return "Aperçu non lisible dans ce G-code.";
+                return I18n.t("Aperçu non lisible dans ce G-code.");
             }
             int shown = declaredLayers > 0 ? declaredLayers
                     : layerCount();
-            return String.format(Locale.FRANCE,
-                    "Pièce : %.0f × %.0f mm, hauteur %.0f mm, %d couches",
+            return String.format(I18n.locale(),
+                    I18n.t("Pièce : %.0f × %.0f mm, hauteur %.0f mm, %d couches"),
                     widthMm(), depthMm(), maxZ, shown);
         }
     }

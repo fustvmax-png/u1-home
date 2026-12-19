@@ -135,7 +135,7 @@ final class FirmwareUpdateManager {
             return "date inconnue";
         }
         SimpleDateFormat format = new SimpleDateFormat(
-                "d MMM yyyy, HH:mm", Locale.FRANCE);
+                "d MMM yyyy, HH:mm", I18n.locale());
         format.setTimeZone(TimeZone.getTimeZone("Europe/Paris"));
         return format.format(new Date(millis));
     }
@@ -151,21 +151,21 @@ final class FirmwareUpdateManager {
         final Context appContext = context.getApplicationContext();
         if (!isEnabled(appContext)) {
             if (callback != null) {
-                callback.onResult(false, "Alertes firmware désactivées.", null);
+                callback.onResult(false, I18n.t("Alertes firmware désactivées."), null);
             }
             return;
         }
         long now = System.currentTimeMillis();
         if (!force && now - lastCheckMillis(appContext) < MIN_CHECK_INTERVAL_MS) {
             if (callback != null) {
-                callback.onResult(true, "Déjà vérifié récemment.", null);
+                callback.onResult(true, I18n.t("Déjà vérifié récemment."), null);
             }
             return;
         }
         synchronized (FirmwareUpdateManager.class) {
             if (checking) {
                 if (callback != null) {
-                    callback.onResult(false, "Vérification déjà en cours.", null);
+                    callback.onResult(false, I18n.t("Vérification déjà en cours."), null);
                 }
                 return;
             }
@@ -177,8 +177,8 @@ final class FirmwareUpdateManager {
                     List<FirmwareReleases.Release> news = checkNow(appContext);
                     if (callback != null) {
                         callback.onResult(true, news.isEmpty()
-                                ? "Aucune nouveauté."
-                                : news.size() + " nouveauté(s).", news);
+                                ? I18n.t("Aucune nouveauté.")
+                                : news.size() + I18n.t(" nouveauté(s)."), news);
                     }
                 } catch (Exception e) {
                     if (callback != null) {
@@ -209,7 +209,7 @@ final class FirmwareUpdateManager {
         try {
             releases = FirmwareReleases.parse(json);
         } catch (Exception e) {
-            saveError(context, "Réponse GitHub illisible.");
+            saveError(context, I18n.t("Réponse GitHub illisible."));
             throw e;
         }
         android.content.SharedPreferences prefs = context.getSharedPreferences(
@@ -255,13 +255,13 @@ final class FirmwareUpdateManager {
     static String friendlyError(Exception e) {
         String message = e == null ? "" : String.valueOf(e.getMessage());
         if (message.contains("403") || message.contains("429")) {
-            return "GitHub limite temporairement les requêtes "
-                    + "(sans clé) : réessaie plus tard.";
+            return I18n.t("GitHub limite temporairement les requêtes ")
+                    + I18n.t("(sans clé) : réessaie plus tard.");
         }
         if (message.contains("HTTP")) {
-            return "GitHub a répondu " + message + " : réessaie plus tard.";
+            return I18n.t("GitHub a répondu ") + message + I18n.t(" : réessaie plus tard.");
         }
-        return "Vérification impossible (pas de connexion ?) : " + message;
+        return I18n.t("Vérification impossible (pas de connexion ?) : ") + message;
     }
 
     // ---------------------------------------------------------- Notification
@@ -273,8 +273,8 @@ final class FirmwareUpdateManager {
             PrintMonitorService.ensureChannels(context);
             FirmwareReleases.Release first = news.get(0);
             String title = news.size() == 1
-                    ? "Nouveau firmware paxx12"
-                    : news.size() + " nouveautés firmware paxx12";
+                    ? I18n.t("Nouveau firmware paxx12")
+                    : news.size() + I18n.t(" nouveautés firmware paxx12");
             StringBuilder text = new StringBuilder();
             for (FirmwareReleases.Release release : news) {
                 if (text.length() > 0) {
@@ -291,8 +291,8 @@ final class FirmwareUpdateManager {
                 }
             }
             if (caution) {
-                text.append("\nPré-version / développement : prudence, "
-                        + "ne pas installer pendant une impression.");
+                text.append(I18n.t("\nPré-version / développement : prudence, ")
+                        + I18n.t("ne pas installer pendant une impression."));
             }
             String url = first.htmlUrl.isEmpty()
                     ? FirmwareReleases.RELEASES_PAGE_URL : first.htmlUrl;
@@ -383,7 +383,7 @@ final class FirmwareUpdateManager {
             while ((read = input.read(buffer)) != -1) {
                 total += read;
                 if (total > 2 * 1024 * 1024) {
-                    throw new IllegalStateException("Réponse trop grande");
+                    throw new IllegalStateException(I18n.t("Réponse trop grande"));
                 }
                 output.write(buffer, 0, read);
             }

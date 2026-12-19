@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="fr.fabrice.multiace"
-    android:versionCode="47"
-    android:versionName="10.1">
+    android:versionCode="54"
+    android:versionName="10.2">
 
     <uses-sdk
         android:minSdkVersion="26"
@@ -53,6 +53,7 @@
       d'autres hôtes sont ouverts dans le navigateur. Voir README.md.
     -->
     <application
+        android:name=".U1HomeApp"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -63,6 +64,14 @@
         android:largeHeap="true"
         android:extractNativeLibs="true"
         android:supportsRtl="true">
+
+        <!-- Langue par défaut de ce fichier APK (v10.2) : fr pour
+             U1Home102FR.apk, en pour U1Home102EN.apk, remplacé par
+             build.sh via U1HOME_DEFAULT_LANG. Le réglage Langue de
+             l'application peut ensuite changer (Auto/FR/EN). -->
+        <meta-data
+            android:name="u1home.default_language"
+            android:value="__U1HOME_DEFAULT_LANG__" />
 
         <activity
             android:name=".MainActivity"

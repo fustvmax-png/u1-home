@@ -161,7 +161,7 @@ public class PrintMonitorService extends Service {
         // Premier plan immédiatement (délai système de quelques
         // secondes), texte affiné dès le premier poll.
         startForegroundCompat(buildMonitorNotification(
-                "Surveillance de l'impression", "Connexion à l'imprimante…"));
+                I18n.t("Surveillance de l'impression"), I18n.t("Connexion à l'imprimante…")));
     }
 
     @Override
@@ -275,8 +275,8 @@ public class PrintMonitorService extends Service {
             transitions.reset();
             watchedProfileKey = "";
             lastStatus = null;
-            updateMonitorNotification("Surveillance de l'impression",
-                    "Aucune imprimante configurée");
+            updateMonitorNotification(I18n.t("Surveillance de l'impression"),
+                    I18n.t("Aucune imprimante configurée"));
             return POLL_NO_PROFILE_MS;
         }
         String profileKey = profile.id + "|" + profile.url;
@@ -302,7 +302,7 @@ public class PrintMonitorService extends Service {
                     NotificationTransitions.Snapshot.unreachable(),
                     System.currentTimeMillis()), null);
             updateMonitorNotification(profile.name,
-                    "Injoignable · nouvel essai dans quelques minutes");
+                    I18n.t("Injoignable · nouvel essai dans quelques minutes"));
             CameraWidgetProvider.requestAutoUpdate(this);
             PrintWidgetProvider.requestAutoUpdate(this);
             return -1;
@@ -435,8 +435,8 @@ public class PrintMonitorService extends Service {
         if (status.isActiveJob()) {
             double remaining = status.remainingSeconds();
             if (remaining >= 0) {
-                text.append(" · restant ").append(PrinterStatus.formatDuration(remaining))
-                        .append(" · fin ").append(
+                text.append(I18n.t(" · restant ")).append(PrinterStatus.formatDuration(remaining))
+                        .append(I18n.t(" · fin ")).append(
                                 status.estimatedFinishClock(status.receivedAtMillis));
             }
             if (!status.filename.isEmpty()) {
@@ -462,28 +462,28 @@ public class PrintMonitorService extends Service {
             String text;
             switch (event.type) {
                 case COMPLETED:
-                    title = "Impression terminée";
+                    title = I18n.t("Impression terminée");
                     text = joinNonEmpty(profile.name, baseName(event.filename));
                     break;
                 case PAUSED:
-                    title = "Impression en pause";
+                    title = I18n.t("Impression en pause");
                     text = joinNonEmpty(profile.name, baseName(event.filename));
                     break;
                 case RESUMED:
-                    title = "Impression reprise";
+                    title = I18n.t("Impression reprise");
                     text = joinNonEmpty(profile.name, baseName(event.filename));
                     break;
                 case CANCELLED:
-                    title = "Impression annulée";
+                    title = I18n.t("Impression annulée");
                     text = joinNonEmpty(profile.name, baseName(event.filename));
                     break;
                 case ERROR:
-                    title = "Erreur d'impression";
+                    title = I18n.t("Erreur d'impression");
                     text = joinNonEmpty(profile.name,
                             event.detail.isEmpty() ? baseName(event.filename) : event.detail);
                     break;
                 case EXCEPTION:
-                    title = "Exception de l'imprimante";
+                    title = I18n.t("Exception de l'imprimante");
                     text = joinNonEmpty(profile.name, event.detail);
                     break;
                 case FILAMENT_MESSAGE:
@@ -491,12 +491,12 @@ public class PrintMonitorService extends Service {
                     text = joinNonEmpty(profile.name, event.detail);
                     break;
                 case UNREACHABLE:
-                    title = "Imprimante injoignable";
+                    title = I18n.t("Imprimante injoignable");
                     text = joinNonEmpty(profile.name,
-                            "Même Wi-Fi ou Tailscale, imprimante allumée ?");
+                            I18n.t("Même Wi-Fi ou Tailscale, imprimante allumée ?"));
                     break;
                 case RECONNECTED:
-                    title = "Imprimante revenue";
+                    title = I18n.t("Imprimante revenue");
                     text = status == null ? profile.name
                             : joinNonEmpty(profile.name, status.stateLabel());
                     break;
@@ -598,16 +598,16 @@ public class PrintMonitorService extends Service {
             return;
         }
         NotificationChannel monitor = new NotificationChannel(
-                CHANNEL_MONITOR, "U1 Home — surveillance",
+                CHANNEL_MONITOR, I18n.t("U1 Home — surveillance"),
                 NotificationManager.IMPORTANCE_LOW);
         monitor.setDescription(
-                "État discret de l'impression surveillée, sans son.");
+                I18n.t("État discret de l'impression surveillée, sans son."));
         monitor.setShowBadge(false);
         NotificationChannel events = new NotificationChannel(
-                CHANNEL_EVENTS, "U1 Home — événements",
+                CHANNEL_EVENTS, I18n.t("U1 Home — événements"),
                 NotificationManager.IMPORTANCE_DEFAULT);
         events.setDescription(
-                "Impression terminée, pause, erreur, filament, coupure…");
+                I18n.t("Impression terminée, pause, erreur, filament, coupure…"));
         manager.createNotificationChannels(Arrays.asList(monitor, events));
     }
 
@@ -634,7 +634,7 @@ public class PrintMonitorService extends Service {
             while ((read = input.read(buffer)) != -1) {
                 total += read;
                 if (total > 512 * 1024) {
-                    throw new IllegalStateException("Réponse trop grande");
+                    throw new IllegalStateException(I18n.t("Réponse trop grande"));
                 }
                 output.write(buffer, 0, read);
             }

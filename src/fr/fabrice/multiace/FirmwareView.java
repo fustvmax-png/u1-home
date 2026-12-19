@@ -59,27 +59,27 @@ final class FirmwareView extends ScrollView {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         TextView title = new TextView(context);
-        title.setText("Mises à jour firmware");
+        title.setText(I18n.t("Mises à jour firmware"));
         title.setTextColor(COLOR_TEXT);
         title.setTextSize(20);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         content.addView(title);
 
-        TextView intro = mutedText("Surveillance des releases du firmware "
-                + "étendu paxx12 sur GitHub : versions numérotées "
-                + "(stables et pré-versions) et chaque changement du "
-                + "build de développement rolling/develop. "
-                + "Vérification à l'ouverture et environ toutes les "
-                + "12 h, une notification par nouveauté. Rien n'est "
-                + "installé ni téléchargé automatiquement.");
+        TextView intro = mutedText(I18n.t("Surveillance des releases du firmware ")
+                + I18n.t("étendu paxx12 sur GitHub : versions numérotées ")
+                + I18n.t("(stables et pré-versions) et chaque changement du ")
+                + I18n.t("build de développement rolling/develop. ")
+                + I18n.t("Vérification à l'ouverture et environ toutes les ")
+                + I18n.t("12 h, une notification par nouveauté. Rien n'est ")
+                + I18n.t("installé ni téléchargé automatiquement."));
         intro.setPadding(0, dp(8), 0, dp(4));
         content.addView(intro);
 
         LinearLayout card = card();
-        card.addView(sectionTitle("Dernière version numérotée"));
+        card.addView(sectionTitle(I18n.t("Dernière version numérotée")));
         numberedText = valueText();
         card.addView(numberedText);
-        TextView developTitle = sectionTitle("Build de développement");
+        TextView developTitle = sectionTitle(I18n.t("Build de développement"));
         developTitle.setPadding(0, dp(14), 0, 0);
         card.addView(developTitle);
         developText = valueText();
@@ -90,7 +90,7 @@ final class FirmwareView extends ScrollView {
         card.addView(statusText);
         addCard(content, card);
 
-        checkButton = primaryButton("Vérifier maintenant");
+        checkButton = primaryButton(I18n.t("Vérifier maintenant"));
         checkButton.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) {
                 checkNow();
@@ -101,7 +101,7 @@ final class FirmwareView extends ScrollView {
         checkParams.topMargin = dp(12);
         content.addView(checkButton, checkParams);
 
-        Button releasesButton = secondaryButton("Ouvrir les releases GitHub");
+        Button releasesButton = secondaryButton(I18n.t("Ouvrir les releases GitHub"));
         releasesButton.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) {
                 openUrl(FirmwareReleases.RELEASES_PAGE_URL);
@@ -114,7 +114,7 @@ final class FirmwareView extends ScrollView {
 
         LinearLayout settingsCard = card();
         alertsSwitch = new Switch(context);
-        alertsSwitch.setText("Alertes firmware");
+        alertsSwitch.setText(I18n.t("Alertes firmware"));
         alertsSwitch.setTextColor(COLOR_TEXT);
         alertsSwitch.setTextSize(15);
         alertsSwitch.setChecked(FirmwareUpdateManager.isEnabled(context));
@@ -127,19 +127,19 @@ final class FirmwareView extends ScrollView {
                             listener.onEnableAlerts();
                         }
                         Toast.makeText(getContext(), checked
-                                        ? "Alertes firmware activées."
-                                        : "Alertes firmware désactivées.",
+                                        ? I18n.t("Alertes firmware activées.")
+                                        : I18n.t("Alertes firmware désactivées."),
                                 Toast.LENGTH_LONG).show();
                         refresh();
                     }
                 });
         settingsCard.addView(alertsSwitch);
-        TextView caution = mutedText("Pré-versions et builds de "
-                + "développement : prudence, lis les notes de la "
-                + "release et n'installe jamais pendant une impression. "
-                + "La notification demande l'autorisation Android "
-                + "« Notifications » ; sans elle, les nouveautés "
-                + "s'affichent quand même ici.");
+        TextView caution = mutedText(I18n.t("Pré-versions et builds de ")
+                + I18n.t("développement : prudence, lis les notes de la ")
+                + I18n.t("release et n'installe jamais pendant une impression. ")
+                + I18n.t("La notification demande l'autorisation Android ")
+                + I18n.t("« Notifications » ; sans elle, les nouveautés ")
+                + I18n.t("s'affichent quand même ici."));
         caution.setTextSize(12);
         caution.setPadding(0, dp(8), 0, 0);
         settingsCard.addView(caution);
@@ -168,13 +168,13 @@ final class FirmwareView extends ScrollView {
         Context context = getContext();
         String numbered = FirmwareUpdateManager.latestNumberedName(context);
         numberedText.setText(numbered.isEmpty()
-                ? "Pas encore vérifié."
+                ? I18n.t("Pas encore vérifié.")
                 : numbered + "\n" + FirmwareUpdateManager.formatDateParis(
                         FirmwareUpdateManager.latestNumberedDate(context))
                         + " (Europe/Paris)");
         String develop = FirmwareUpdateManager.developName(context);
         developText.setText(develop.isEmpty()
-                ? "Pas encore vérifié."
+                ? I18n.t("Pas encore vérifié.")
                 : develop + "\n" + FirmwareUpdateManager.formatDateParis(
                         FirmwareUpdateManager.developDate(context))
                         + " (Europe/Paris)");
@@ -182,12 +182,12 @@ final class FirmwareView extends ScrollView {
         String error = FirmwareUpdateManager.lastError(context);
         StringBuilder status = new StringBuilder();
         if (lastCheck > 0) {
-            status.append("Dernière vérification : ")
+            status.append(I18n.t("Dernière vérification : "))
                     .append(FirmwareUpdateManager.formatDateParis(lastCheck));
         } else {
-            status.append("Aucune vérification pour le moment : la "
-                    + "première initialise l'état sans notifier "
-                    + "les versions existantes.");
+            status.append(I18n.t("Aucune vérification pour le moment : la ")
+                    + I18n.t("première initialise l'état sans notifier ")
+                    + I18n.t("les versions existantes."));
         }
         if (!error.isEmpty()) {
             status.append("\n").append(error);
@@ -196,11 +196,11 @@ final class FirmwareView extends ScrollView {
             statusText.setTextColor(COLOR_MUTED);
         }
         if (!FirmwareUpdateManager.isEnabled(context)) {
-            status.append("\nAlertes désactivées.");
+            status.append(I18n.t("\nAlertes désactivées."));
         }
         statusText.setText(status.toString());
         checkButton.setEnabled(!checking);
-        checkButton.setText(checking ? "Vérification…" : "Vérifier maintenant");
+        checkButton.setText(checking ? I18n.t("Vérification…") : I18n.t("Vérifier maintenant"));
     }
 
     private void checkNow() {
@@ -209,7 +209,7 @@ final class FirmwareView extends ScrollView {
         }
         if (!FirmwareUpdateManager.isEnabled(getContext())) {
             Toast.makeText(getContext(),
-                    "Active d'abord les alertes firmware ci-dessous.",
+                    I18n.t("Active d'abord les alertes firmware ci-dessous."),
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -224,7 +224,7 @@ final class FirmwareView extends ScrollView {
                             @Override public void run() {
                                 checking = false;
                                 Toast.makeText(getContext(), success
-                                                ? "Vérification terminée : "
+                                                ? I18n.t("Vérification terminée : ")
                                                         + message
                                                 : message,
                                         Toast.LENGTH_LONG).show();
@@ -248,7 +248,7 @@ final class FirmwareView extends ScrollView {
             getContext().startActivity(
                     new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (Exception e) {
-            Toast.makeText(getContext(), "Aucun navigateur pour ouvrir le lien.",
+            Toast.makeText(getContext(), I18n.t("Aucun navigateur pour ouvrir le lien."),
                     Toast.LENGTH_LONG).show();
         }
     }

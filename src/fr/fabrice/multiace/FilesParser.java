@@ -54,7 +54,7 @@ final class FilesParser {
             int slash = clean.lastIndexOf('/');
             String base = slash >= 0
                     ? clean.substring(slash + 1) : clean;
-            return base.isEmpty() ? "Fichier G-code" : base;
+            return base.isEmpty() ? I18n.t("Fichier G-code") : base;
         }
 
         /** Sous-dossier (sans slash final), ou "" à la racine. */
@@ -105,7 +105,7 @@ final class FilesParser {
         Object root = MiniJson.parse(json);
         List<Object> entries = extractEntries(root);
         if (entries == null) {
-            throw new IllegalArgumentException("liste de fichiers: forme inattendue");
+            throw new IllegalArgumentException(I18n.t("liste de fichiers: forme inattendue"));
         }
         List<GcodeFile> files = new ArrayList<>();
         for (Object entry : entries) {
@@ -183,7 +183,7 @@ final class FilesParser {
         Object root = MiniJson.parse(json);
         Map<String, Object> map = extractMetadataMap(root);
         if (map == null) {
-            throw new IllegalArgumentException("métadonnées: forme inattendue");
+            throw new IllegalArgumentException(I18n.t("métadonnées: forme inattendue"));
         }
         Metadata metadata = new Metadata();
         metadata.estimatedTimeSeconds =
@@ -323,9 +323,9 @@ final class FilesParser {
 
         String label() {
             switch (this) {
-                case NAME: return "Nom";
-                case SIZE: return "Taille";
-                default: return "Récents";
+                case NAME: return I18n.t("Nom");
+                case SIZE: return I18n.t("Taille");
+                default: return I18n.t("Récents");
             }
         }
     }
@@ -410,7 +410,7 @@ final class FilesParser {
         if (bytes < 1024) {
             return bytes + " o";
         }
-        String[] units = {"Ko", "Mo", "Go", "To"};
+        String[] units = {I18n.t("Ko"), I18n.t("Mo"), I18n.t("Go"), I18n.t("To")};
         double value = bytes;
         int unit = -1;
         while (value >= 1024 && unit < units.length - 1) {
@@ -437,7 +437,7 @@ final class FilesParser {
         if (rounded == Math.floor(rounded)) {
             return String.valueOf((long) rounded);
         }
-        return String.format(Locale.FRANCE, "%.1f", rounded);
+        return String.format(I18n.locale(), "%.1f", rounded);
     }
 
     /** Date locale « 18/12/2026 14:32 », « — » si inconnue. */
@@ -450,7 +450,7 @@ final class FilesParser {
             return "—";
         }
         SimpleDateFormat format =
-                new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE);
+                new SimpleDateFormat("dd/MM/yyyy HH:mm", I18n.locale());
         format.setTimeZone(timeZone);
         return format.format(new Date((long) (epochSeconds * 1000.0)));
     }

@@ -73,7 +73,7 @@ final class AppUpdateManager {
             }
         } catch (Exception ignored) {
         }
-        return "10.1";
+        return "10.2";
     }
 
     /**
@@ -157,7 +157,7 @@ final class AppUpdateManager {
                               final boolean manual) {
         if (busy) {
             if (manual) {
-                toast(activity, "Vérification déjà en cours…");
+                toast(activity, I18n.t("Vérification déjà en cours…"));
             }
             return;
         }
@@ -167,7 +167,7 @@ final class AppUpdateManager {
                 .putLong(PREF_LAST_CHECK, System.currentTimeMillis())
                 .apply();
         if (manual) {
-            toast(activity, "Vérification des mises à jour…");
+            toast(activity, I18n.t("Vérification des mises à jour…"));
         }
         new Thread(new Runnable() {
             @Override public void run() {
@@ -214,17 +214,17 @@ final class AppUpdateManager {
         if (code == 404) {
             clearKnown(activity);
             if (manual) {
-                showMessage(activity, "Mises à jour",
-                        "Tu es à jour : version " + current + ".");
+                showMessage(activity, I18n.t("Mises à jour"),
+                        I18n.t("Tu es à jour : version ") + current + ".");
             }
             return;
         }
         if (code != 200) {
             if (manual) {
-                showMessage(activity, "Mises à jour",
-                        "Impossible de vérifier pour le moment "
-                                + "(pas de réseau ou GitHub injoignable). "
-                                + "Réessaie plus tard.");
+                showMessage(activity, I18n.t("Mises à jour"),
+                        I18n.t("Impossible de vérifier pour le moment ")
+                                + I18n.t("(pas de réseau ou GitHub injoignable). ")
+                                + I18n.t("Réessaie plus tard."));
             }
             return;
         }
@@ -233,8 +233,8 @@ final class AppUpdateManager {
                 || !AppUpdateLogic.isNewer(release.tag, current)) {
             clearKnown(activity);
             if (manual) {
-                showMessage(activity, "Mises à jour",
-                        "Tu es à jour : version " + current + ".");
+                showMessage(activity, I18n.t("Mises à jour"),
+                        I18n.t("Tu es à jour : version ") + current + ".");
             }
             return;
         }
@@ -250,19 +250,19 @@ final class AppUpdateManager {
             final AppUpdateLogic.Release release, String current) {
         StringBuilder message = new StringBuilder();
         message.append("Version ").append(release.versionLabel())
-                .append(" disponible (tu as la ").append(current)
+                .append(I18n.t(" disponible (tu as la ")).append(current)
                 .append(").");
         if (!release.notes.isEmpty()) {
             message.append("\n\n").append(release.notes);
         }
-        message.append("\n\nTes réglages et profils seront conservés.");
+        message.append(I18n.t("\n\nTes réglages et profils seront conservés."));
         AlertDialog.Builder builder = new AlertDialog.Builder(activity)
-                .setTitle("Nouvelle version de U1 Home")
+                .setTitle(I18n.t("Nouvelle version de U1 Home"))
                 .setMessage(message.toString())
-                .setNegativeButton("Plus tard", null)
+                .setNegativeButton(I18n.t("Plus tard"), null)
                 .setCancelable(true);
         if (!release.apkUrl.isEmpty()) {
-            builder.setPositiveButton("Télécharger et installer",
+            builder.setPositiveButton(I18n.t("Télécharger et installer"),
                     new DialogInterface.OnClickListener() {
                         @Override public void onClick(
                                 DialogInterface dialog, int which) {
@@ -270,7 +270,7 @@ final class AppUpdateManager {
                         }
                     });
         } else if (!release.htmlUrl.isEmpty()) {
-            builder.setPositiveButton("Ouvrir GitHub",
+            builder.setPositiveButton(I18n.t("Ouvrir GitHub"),
                     new DialogInterface.OnClickListener() {
                         @Override public void onClick(
                                 DialogInterface dialog, int which) {
@@ -299,7 +299,7 @@ final class AppUpdateManager {
         bar.setMax(100);
         bar.setProgress(0);
         final TextView label = new TextView(activity);
-        label.setText("Téléchargement de la version "
+        label.setText(I18n.t("Téléchargement de la version ")
                 + release.versionLabel() + "… 0 %");
         int pad = (int) (20 * activity.getResources()
                 .getDisplayMetrics().density);
@@ -310,10 +310,10 @@ final class AppUpdateManager {
         layout.addView(bar);
         final boolean[] cancelled = {false};
         final AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("Mise à jour")
+                .setTitle(I18n.t("Mise à jour"))
                 .setView(layout)
                 .setCancelable(false)
-                .setNegativeButton("Annuler",
+                .setNegativeButton(I18n.t("Annuler"),
                         new DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     DialogInterface d, int which) {
@@ -372,7 +372,7 @@ final class AppUpdateManager {
                                         .post(new Runnable() {
                                     @Override public void run() {
                                         bar.setProgress(percent);
-                                        label.setText("Téléchargement de la "
+                                        label.setText(I18n.t("Téléchargement de la ")
                                                 + "version "
                                                 + release.versionLabel()
                                                 + "… " + percent + " %");
@@ -386,11 +386,11 @@ final class AppUpdateManager {
                     in.close();
                     connection.disconnect();
                     if (target.length() < 100000) {
-                        throw new java.io.IOException("fichier trop petit");
+                        throw new java.io.IOException(I18n.t("fichier trop petit"));
                     }
                 } catch (Exception e) {
-                    error = "Téléchargement impossible pour le moment. "
-                            + "Vérifie ta connexion et réessaie.";
+                    error = I18n.t("Téléchargement impossible pour le moment. ")
+                            + I18n.t("Vérifie ta connexion et réessaie.");
                     if (target != null) {
                         target.delete();
                         target = null;
@@ -414,7 +414,7 @@ final class AppUpdateManager {
                     return;
                 }
                 if (error != null) {
-                    showMessage(activity, "Mise à jour", error);
+                    showMessage(activity, I18n.t("Mise à jour"), error);
                 } else if (apk != null) {
                     installApk(activity, apk);
                 }
@@ -432,14 +432,14 @@ final class AppUpdateManager {
                     .putString(PREF_PENDING_APK, apk.getAbsolutePath())
                     .apply();
             new AlertDialog.Builder(activity)
-                    .setTitle("Une autorisation à donner")
-                    .setMessage("Android demande ton accord pour que "
-                            + "U1 Home installe sa mise à jour.\n\n"
-                            + "Touche « Ouvrir les réglages », active "
-                            + "« Autoriser depuis cette source », puis "
+                    .setTitle(I18n.t("Une autorisation à donner"))
+                    .setMessage(I18n.t("Android demande ton accord pour que ")
+                            + I18n.t("U1 Home installe sa mise à jour.\n\n")
+                            + I18n.t("Touche « Ouvrir les réglages », active ")
+                            + I18n.t("« Autoriser depuis cette source », puis ")
                             + "reviens ici : l'installation partira "
                             + "toute seule.")
-                    .setPositiveButton("Ouvrir les réglages",
+                    .setPositiveButton(I18n.t("Ouvrir les réglages"),
                             new DialogInterface.OnClickListener() {
                                 @Override public void onClick(
                                         DialogInterface dialog, int which) {
@@ -451,14 +451,14 @@ final class AppUpdateManager {
                                                                 .getPackageName()));
                                         activity.startActivity(intent);
                                     } catch (Exception ignored) {
-                                        toast(activity, "Ouvre Réglages → "
+                                        toast(activity, I18n.t("Ouvre Réglages → ")
                                                 + "Applications → U1 "
-                                                + "Home → Installer des "
+                                                + I18n.t("Home → Installer des ")
                                                 + "applications inconnues.");
                                     }
                                 }
                             })
-                    .setNegativeButton("Plus tard", null)
+                    .setNegativeButton(I18n.t("Plus tard"), null)
                     .show();
             return;
         }
@@ -499,9 +499,9 @@ final class AppUpdateManager {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             activity.startActivity(intent);
         } catch (Exception e) {
-            showMessage(activity, "Mise à jour",
-                    "L'installation n'a pas pu démarrer. Réessaie via "
-                            + "Plus → Vérifier les mises à jour.");
+            showMessage(activity, I18n.t("Mise à jour"),
+                    I18n.t("L'installation n'a pas pu démarrer. Réessaie via ")
+                            + I18n.t("Plus → Vérifier les mises à jour."));
         }
     }
 

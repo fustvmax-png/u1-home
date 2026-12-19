@@ -25,7 +25,7 @@ final class MiniJson {
         Object value = parser.parseValue();
         parser.skipWhitespace();
         if (parser.pos != parser.text.length()) {
-            throw new IllegalArgumentException("JSON: contenu en trop à " + parser.pos);
+            throw new IllegalArgumentException(I18n.t("JSON: contenu en trop à ") + parser.pos);
         }
         return value;
     }
@@ -33,7 +33,7 @@ final class MiniJson {
     private Object parseValue() {
         skipWhitespace();
         if (pos >= text.length()) {
-            throw new IllegalArgumentException("JSON vide");
+            throw new IllegalArgumentException(I18n.t("JSON vide"));
         }
         char c = text.charAt(pos);
         if (c == '{') {
@@ -106,7 +106,7 @@ final class MiniJson {
 
     private String parseString() {
         if (!consume('"')) {
-            throw new IllegalArgumentException("JSON: chaîne attendue à " + pos);
+            throw new IllegalArgumentException(I18n.t("JSON: chaîne attendue à ") + pos);
         }
         StringBuilder sb = new StringBuilder();
         while (pos < text.length()) {

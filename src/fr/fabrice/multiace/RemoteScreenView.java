@@ -84,7 +84,7 @@ final class RemoteScreenView extends FrameLayout {
         imageView = new ImageView(context);
         imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
         imageView.setBackgroundColor(Color.BLACK);
-        imageView.setContentDescription("Écran de l'imprimante");
+        imageView.setContentDescription(I18n.t("Écran de l'imprimante"));
         column.addView(imageView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         imageView.setOnTouchListener(new OnTouchListener() {
@@ -96,7 +96,7 @@ final class RemoteScreenView extends FrameLayout {
 
         if (showHint) {
             TextView hint = new TextView(context);
-            hint.setText("Touchez l'écran pour contrôler l'imprimante");
+            hint.setText(I18n.t("Touchez l'écran pour contrôler l'imprimante"));
             hint.setTextColor(COLOR_MUTED);
             hint.setTextSize(12);
             hint.setGravity(Gravity.CENTER);
@@ -128,7 +128,7 @@ final class RemoteScreenView extends FrameLayout {
         errorPanel.addView(errorMessage);
 
         firmwareButton = new Button(context);
-        firmwareButton.setText("Ouvrir firmware-config");
+        firmwareButton.setText(I18n.t("Ouvrir firmware-config"));
         firmwareButton.setAllCaps(false);
         firmwareButton.setTextColor(Color.WHITE);
         firmwareButton.setBackgroundColor(COLOR_ACCENT);
@@ -145,7 +145,7 @@ final class RemoteScreenView extends FrameLayout {
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
         Button retryButton = new Button(context);
-        retryButton.setText("Réessayer");
+        retryButton.setText(I18n.t("Réessayer"));
         retryButton.setAllCaps(false);
         retryButton.setTextColor(COLOR_TEXT);
         retryButton.setBackgroundColor(Color.TRANSPARENT);
@@ -257,7 +257,7 @@ final class RemoteScreenView extends FrameLayout {
                 byte[] bytes = readAll(connection.getInputStream());
                 final Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
                 if (bitmap == null) {
-                    showError(3, "Image de l'écran illisible.");
+                    showError(3, I18n.t("Image de l'écran illisible."));
                     return false;
                 }
                 etag = newEtag;
@@ -282,7 +282,7 @@ final class RemoteScreenView extends FrameLayout {
                 showError(1, null);
                 return false;
             }
-            showError(3, "Le serveur a répondu avec le code " + code + ".");
+            showError(3, I18n.t("Le serveur a répondu avec le code ") + code + ".");
             return false;
         } catch (Exception e) {
             if (!running || gen != generation) {
@@ -336,24 +336,24 @@ final class RemoteScreenView extends FrameLayout {
                     return;
                 }
                 if (state == 1) {
-                    errorTitle.setText("Écran miroir non activé");
-                    errorMessage.setText("L'imprimante répond, mais la fonction "
-                            + "« Remote Screen » n'est pas activée.\n\n"
-                            + "Ouvre firmware-config, section Web, active "
-                            + "« Remote Screen », puis redémarre l'imprimante. "
-                            + "L'écran apparaîtra ici ensuite.");
+                    errorTitle.setText(I18n.t("Écran miroir non activé"));
+                    errorMessage.setText(I18n.t("L'imprimante répond, mais la fonction ")
+                            + I18n.t("« Remote Screen » n'est pas activée.\n\n")
+                            + I18n.t("Ouvre firmware-config, section Web, active ")
+                            + I18n.t("« Remote Screen », puis redémarre l'imprimante. ")
+                            + I18n.t("L'écran apparaîtra ici ensuite."));
                     firmwareButton.setVisibility(VISIBLE);
                 } else if (state == 2) {
-                    errorTitle.setText("Imprimante injoignable");
-                    errorMessage.setText("Impossible de joindre l'imprimante à "
-                            + "l'adresse configurée. Vérifie qu'elle est allumée "
-                            + "et que le téléphone est sur le même Wi-Fi "
-                            + "(ou Tailscale connecté).");
+                    errorTitle.setText(I18n.t("Imprimante injoignable"));
+                    errorMessage.setText(I18n.t("Impossible de joindre l'imprimante à ")
+                            + I18n.t("l'adresse configurée. Vérifie qu'elle est allumée ")
+                            + I18n.t("et que le téléphone est sur le même Wi-Fi ")
+                            + I18n.t("(ou Tailscale connecté)."));
                     firmwareButton.setVisibility(GONE);
                 } else {
-                    errorTitle.setText("Écran miroir indisponible");
+                    errorTitle.setText(I18n.t("Écran miroir indisponible"));
                     errorMessage.setText(detail == null
-                            ? "Réponse inattendue de l'imprimante." : detail);
+                            ? I18n.t("Réponse inattendue de l'imprimante.") : detail);
                     firmwareButton.setVisibility(VISIBLE);
                 }
                 errorPanel.setVisibility(VISIBLE);

@@ -43,7 +43,7 @@ final class CameraMedia {
     }
 
     static String stamp(long nowMillis) {
-        return new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.FRANCE)
+        return new SimpleDateFormat("yyyyMMdd-HHmmss", I18n.locale())
                 .format(new Date(nowMillis));
     }
 
@@ -62,12 +62,12 @@ final class CameraMedia {
                     return bytes;
                 }
                 lastError = new IllegalStateException(
-                        "réponse qui n'est pas une image JPEG");
+                        I18n.t("réponse qui n'est pas une image JPEG"));
             } catch (Exception e) {
                 lastError = e;
             }
         }
-        throw new Exception("Impossible de récupérer l'image de la caméra"
+        throw new Exception(I18n.t("Impossible de récupérer l'image de la caméra")
                 + (lastError == null ? "." : " : " + lastError.getMessage()));
     }
 
@@ -99,19 +99,19 @@ final class CameraMedia {
             File dir = new File(Environment.getExternalStoragePublicDirectory(
                     Environment.DIRECTORY_PICTURES), ALBUM);
             if (!dir.exists() && !dir.mkdirs()) {
-                throw new Exception("Dossier galerie inaccessible.");
+                throw new Exception(I18n.t("Dossier galerie inaccessible."));
             }
             values.put(MediaStore.Images.Media.DATA,
                     new File(dir, fileName).getAbsolutePath());
         }
         Uri uri = context.getContentResolver().insert(collection, values);
         if (uri == null) {
-            throw new Exception("La galerie a refusé l'enregistrement.");
+            throw new Exception(I18n.t("La galerie a refusé l'enregistrement."));
         }
         try {
             OutputStream out = context.getContentResolver().openOutputStream(uri);
             if (out == null) {
-                throw new Exception("Écriture galerie impossible.");
+                throw new Exception(I18n.t("Écriture galerie impossible."));
             }
             out.write(jpeg);
             out.close();
@@ -138,19 +138,19 @@ final class CameraMedia {
             File dir = new File(Environment.getExternalStoragePublicDirectory(
                     Environment.DIRECTORY_MOVIES), ALBUM);
             if (!dir.exists() && !dir.mkdirs()) {
-                throw new Exception("Dossier galerie inaccessible.");
+                throw new Exception(I18n.t("Dossier galerie inaccessible."));
             }
             values.put(MediaStore.Video.Media.DATA,
                     new File(dir, fileName).getAbsolutePath());
         }
         Uri uri = context.getContentResolver().insert(collection, values);
         if (uri == null) {
-            throw new Exception("La galerie a refusé l'enregistrement.");
+            throw new Exception(I18n.t("La galerie a refusé l'enregistrement."));
         }
         try {
             OutputStream out = context.getContentResolver().openOutputStream(uri);
             if (out == null) {
-                throw new Exception("Écriture galerie impossible.");
+                throw new Exception(I18n.t("Écriture galerie impossible."));
             }
             InputStream in = new FileInputStream(video);
             byte[] buffer = new byte[65536];
@@ -208,7 +208,7 @@ final class CameraMedia {
             while ((read = input.read(buffer)) != -1) {
                 total += read;
                 if (total > MAX_SNAPSHOT_BYTES) {
-                    throw new IllegalStateException("image trop grande");
+                    throw new IllegalStateException(I18n.t("image trop grande"));
                 }
                 output.write(buffer, 0, read);
             }

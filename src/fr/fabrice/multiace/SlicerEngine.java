@@ -96,28 +96,41 @@ final class SlicerEngine {
     static Outcome slice(Context context, File model,
             ThreeMfConverter.Summary summary, int[] filamentToHead,
             SlicerLogic.Overrides overrides, Progress progress) {
+        return slice(context, model, summary, filamentToHead,
+                overrides, progress, -1, "");
+    }
+
+    /**
+     * Tranche un plateau précis (plateIndex 0-based, -1 = fichier
+     * entier / plateau par défaut du moteur). outputSuffix
+     * distingue les G-code quand on tranche tous les plateaux.
+     */
+    static Outcome slice(Context context, File model,
+            ThreeMfConverter.Summary summary, int[] filamentToHead,
+            SlicerLogic.Overrides overrides, Progress progress,
+            int plateIndex, String outputSuffix) {
         Outcome outcome = new Outcome();
         StringBuilder diagnostic = new StringBuilder();
-        diagnostic.append("U1 Home 10.1 — diagnostic slicer\n");
+        diagnostic.append("U1 Home 10.2 — diagnostic slicer\n");
         diagnostic.append("Appareil : ").append(Build.MANUFACTURER)
                 .append(' ').append(Build.MODEL)
                 .append(" · Android ").append(Build.VERSION.RELEASE)
                 .append(" · ABI ").append(joinAbis()).append('\n');
         if (!NativeLibrary.isLoaded()) {
-            outcome.error = "Le moteur de tranchage ne peut pas demarrer "
-                    + "sur ce telephone (processeur non arm64 ?). Utilise "
-                    + "le repli « slicer externe » ci-dessous.";
-            diagnostic.append("Moteur natif : non charge\n");
+            outcome.error = I18n.t("Le moteur de tranchage ne peut pas demarrer ")
+                    + I18n.t("sur ce telephone (processeur non arm64 ?). Utilise ")
+                    + I18n.t("le repli « slicer externe » ci-dessous.");
+            diagnostic.append(I18n.t("Moteur natif : non charge\n"));
             outcome.diagnostic = diagnostic.toString();
             return outcome;
         }
         if (model == null || !model.isFile()) {
-            outcome.error = "Fichier modele introuvable.";
+            outcome.error = I18n.t("Fichier modele introuvable.");
             outcome.diagnostic = diagnostic.toString();
             return outcome;
         }
         if (model.length() > MAX_MODEL_BYTES) {
-            outcome.error = "Modele trop gros pour trancher sur le "
+            outcome.error = I18n.t("Modele trop gros pour trancher sur le ")
                     + "telephone (" + MakerWorldLogic.formatSize(
                             model.length()) + ").";
             outcome.diagnostic = diagnostic.toString();
@@ -125,7 +138,7 @@ final class SlicerEngine {
         }
         synchronized (LOCK) {
             if (slicing) {
-                outcome.error = "Un tranchage est deja en cours.";
+                outcome.error = I18n.t("Un tranchage est deja en cours.");
                 outcome.diagnostic = diagnostic.toString();
                 return outcome;
             }
@@ -135,7 +148,7 @@ final class SlicerEngine {
             NativeLibrary lib = library();
             diagnostic.append("Moteur : ").append(safeCoreVersion(lib))
                     .append('\n');
-            diagnostic.append("Fichier : ").append(model.getName())
+            diagnostic.append(I18n.t("Fichier : ")).append(model.getName())
                     .append(" (").append(MakerWorldLogic.formatSize(
                             model.length())).append(")\n");
 
@@ -159,7 +172,7 @@ final class SlicerEngine {
             Map<String, Object> embedConfig = null;
             if (!isStl) {
                 if (progress != null) {
-                    progress.onProgress(2, "Preparation du profil U1");
+                    progress.onProgress(2, I18n.t("Preparation du profil U1"));
                 }
                 toLoad = new File(workDir, "modele-a-trancher.3mf");
                 SlicerLogic.EmbedResult embed = SlicerLogic.embedFile(
@@ -191,13 +204,20 @@ final class SlicerEngine {
             }
 
             if (progress != null) {
-                progress.onProgress(5, "Chargement du modele");
+                progress.onProgress(5, I18n.t("Chargement du modele"));
             }
             lib.clearModel();
-            if (!lib.loadModel(toLoad.getAbsolutePath())) {
-                outcome.error = "Le moteur n'a pas pu lire ce fichier. "
-                        + "Verifie qu'il s'agit bien du fichier converti "
-                        + "« -U1.3mf », ou essaie le slicer externe.";
+            boolean loaded = plateIndex >= 0 && !isStl
+                    ? lib.loadModelForPlate(
+                            toLoad.getAbsolutePath(), plateIndex)
+                    : lib.loadModel(toLoad.getAbsolutePath());
+            diagnostic.append("Plateau : ").append(
+                    plateIndex >= 0 ? String.valueOf(plateIndex + 1)
+                            : "defaut/tous").append('\n');
+            if (!loaded) {
+                outcome.error = I18n.t("Le moteur n'a pas pu lire ce fichier. ")
+                        + I18n.t("Verifie qu'il s'agit bien du fichier converti ")
+                        + I18n.t("« -U1.3mf », ou essaie le slicer externe.");
                 diagnostic.append("loadModel : echec\n");
                 appendNativeDiagnostics(lib, diagnostic);
                 outcome.diagnostic = diagnostic.toString();
@@ -216,7 +236,7 @@ final class SlicerEngine {
                 diagnostic.append("Modele : ").append(outcome.modelInfo)
                         .append('\n');
                 long freeBytes = freeMemoryBytes(context);
-                diagnostic.append("Memoire libre : ")
+                diagnostic.append(I18n.t("Memoire libre : "))
                         .append(freeBytes / (1024 * 1024))
                         .append(" Mo\n");
                 String refusal = SlicerLogic.triangleRefusal(
@@ -252,9 +272,9 @@ final class SlicerEngine {
                 lib.progressListener = null;
             }
             if (result == null) {
-                outcome.error = "Le moteur de tranchage n'a pas repondu. "
-                        + "Essaie le slicer externe, et envoie-moi le "
-                        + "diagnostic si ca recommence.";
+                outcome.error = I18n.t("Le moteur de tranchage n'a pas repondu. ")
+                        + I18n.t("Essaie le slicer externe, et envoie-moi le ")
+                        + I18n.t("diagnostic si ca recommence.");
                 appendNativeDiagnostics(lib, diagnostic);
                 outcome.diagnostic = diagnostic.toString();
                 return outcome;
@@ -263,12 +283,12 @@ final class SlicerEngine {
             diagnostic.append("Resultat natif : success=")
                     .append(result.success)
                     .append(" cancelled=").append(result.cancelled)
-                    .append(" couches=").append(result.totalLayers)
+                    .append(I18n.t(" couches=")).append(result.totalLayers)
                     .append(" temps=").append(result.estimatedTimeSeconds)
                     .append("s filament=")
                     .append(result.estimatedFilamentGrams).append("g\n");
             if (!result.errorMessage.isEmpty()) {
-                diagnostic.append("Erreur native : ")
+                diagnostic.append(I18n.t("Erreur native : "))
                         .append(result.errorMessage).append('\n');
             }
             if (result.cancelled) {
@@ -280,17 +300,23 @@ final class SlicerEngine {
                     ? output : new File(result.gcodePath);
             if (!result.success || !produced.isFile()
                     || produced.length() == 0) {
-                outcome.error = "Tranchage en echec"
+                outcome.error = I18n.t("Tranchage en echec")
                         + (result.errorMessage.isEmpty() ? "."
                                 : " : " + result.errorMessage)
-                        + " Essaie le slicer externe en attendant.";
+                        + I18n.t(" Essaie le slicer externe en attendant.");
                 appendNativeDiagnostics(lib, diagnostic);
                 outcome.diagnostic = diagnostic.toString();
                 return outcome;
             }
+            String destinationName =
+                    SlicerLogic.gcodeName(model.getName());
+            if (outputSuffix != null && !outputSuffix.isEmpty()) {
+                destinationName = destinationName.replace(
+                        ".gcode", outputSuffix + ".gcode");
+            }
             File destination = new File(
                     MakerWorldView.libraryDir(context),
-                    SlicerLogic.gcodeName(model.getName()));
+                    destinationName);
             copyFile(produced, destination);
             // Miniature image embarquée (v9.3) : visible écran U1,
             // Moonraker et onglet Fichiers. Jamais bloquant.
@@ -302,7 +328,7 @@ final class SlicerEngine {
                             isStl ? null : model, null);
             diagnostic.append("Miniature : ")
                     .append(thumb != null ? "48x48 + 300x300 PNG"
-                            : "non generee")
+                            : I18n.t("non generee"))
                     .append('\n');
             outcome.ok = true;
             outcome.gcodeFile = destination;
@@ -321,10 +347,10 @@ final class SlicerEngine {
             return outcome;
         } catch (Throwable t) {
             outcome.error = t instanceof OutOfMemoryError
-                    ? "Mémoire du téléphone pleine pendant le "
-                            + "tranchage de ce modèle lourd. Ferme "
-                            + "les autres applications et réessaie, "
-                            + "ou tranche-le sur un ordinateur."
+                    ? I18n.t("Mémoire du téléphone pleine pendant le ")
+                            + I18n.t("tranchage de ce modèle lourd. Ferme ")
+                            + I18n.t("les autres applications et réessaie, ")
+                            + I18n.t("ou tranche-le sur un ordinateur.")
                     : "Tranchage impossible : "
                             + (t.getMessage() == null
                                     ? t.getClass().getSimpleName()
@@ -512,7 +538,7 @@ final class SlicerEngine {
         try {
             String state = lib.getDiagnosticsState();
             if (state != null && !state.isEmpty()) {
-                diagnostic.append("Diagnostic natif : ")
+                diagnostic.append(I18n.t("Diagnostic natif : "))
                         .append(state.length() > 2000
                                 ? state.substring(0, 2000) : state)
                         .append('\n');

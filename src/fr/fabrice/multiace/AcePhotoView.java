@@ -23,8 +23,10 @@ import java.util.List;
  * est dessinée en couleur pleine et fidèle, flasques sombres et
  * stries de filament. Aucun mélange avec les couleurs d'exemple de
  * la photo (défaut v7.4 : voile semi-transparent). Étiquette
- * T/matériau, halo orange + « En action » sur la bobine qui
- * alimente une tête. Toucher une bobine -> Listener.onSpoolTap.
+ * T/matériau ; halo orange + « En action » uniquement sur la
+ * bobine de la tête active pendant une impression. Les autres
+ * bobines chargées gardent leur badge T, sans cadre orange.
+ * Toucher une bobine -> Listener.onSpoolTap.
  */
 final class AcePhotoView extends View {
 
@@ -42,13 +44,15 @@ final class AcePhotoView extends View {
     private List<AceStateParser.Slot> slots;
     private int[] headFedBySlot = {-1, -1, -1, -1};
     private int displayBase = 1;
+    private boolean printActive;
+    private int activeHead = -1;
     private Listener listener;
     private final AcePhotoLogic.TouchTracker touchTracker =
             new AcePhotoLogic.TouchTracker();
 
     AcePhotoView(Context context) {
         super(context);
-        setContentDescription("Photo de l'ACE, toucher une bobine");
+        setContentDescription(I18n.t("Photo de l'ACE, toucher une bobine"));
         // Cliquable : sans cela, et sans consommer ACTION_DOWN,
         // Android ne livre pas ACTION_UP (bug v7.4, aucun panneau).
         setClickable(true);
@@ -64,10 +68,12 @@ final class AcePhotoView extends View {
     }
 
     void setData(List<AceStateParser.Slot> slots, int[] headFedBySlot,
-                 int displayBase) {
+                 int displayBase, boolean printActive, int activeHead) {
         this.slots = slots;
         this.headFedBySlot = headFedBySlot;
         this.displayBase = displayBase;
+        this.printActive = printActive;
+        this.activeHead = activeHead;
         invalidate();
     }
 
@@ -264,7 +270,9 @@ final class AcePhotoView extends View {
         float right = AcePhotoLogic.SPOOL_RIGHT[i] * w;
         float top = AcePhotoLogic.SPOOL_TOP * h;
         float bottom = AcePhotoLogic.SPOOL_BOTTOM * h;
-        boolean active = headFedBySlot[i] >= 0;
+        boolean loaded = headFedBySlot[i] >= 0;
+        boolean active = AcePhotoLogic.inAction(
+                headFedBySlot[i], printActive, activeHead);
         boolean unknown = AcePhotoLogic.renderKind(slot.isEmpty(),
                 slot.color) == AcePhotoLogic.RENDER_UNKNOWN;
 
@@ -292,6 +300,7 @@ final class AcePhotoView extends View {
                 Math.min(w - chipW - 2 * density, cx - chipW / 2f));
         float chipTop = bottom + 6 * density;
         paint.setColor(active ? Color.argb(235, 120, 62, 14)
+                : loaded ? Color.argb(215, 28, 34, 44)
                 : Color.argb(215, 13, 16, 22));
         canvas.drawRoundRect(new RectF(chipLeft, chipTop,
                         chipLeft + chipW, chipTop + chipH),
@@ -311,7 +320,7 @@ final class AcePhotoView extends View {
                 chipTop + chipH / 2f + 4.5f * density, textPaint);
 
         if (active) {
-            String action = "En action";
+            String action = I18n.t("En action");
             textPaint.setTextSize(11.5f * density);
             float aw = textPaint.measureText(action) + 14 * density;
             float ah = 20 * density;

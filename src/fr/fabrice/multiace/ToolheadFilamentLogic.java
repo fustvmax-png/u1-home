@@ -123,30 +123,30 @@ final class ToolheadFilamentLogic {
                                 boolean loadedKnown, boolean loaded,
                                 boolean official) {
         if (aceFed) {
-            return "Cette tête est alimentée par un ACE : utilise "
-                    + "l'onglet MultiACE pour charger/décharger.";
+            return I18n.t("Cette tête est alimentée par un ACE : utilise ")
+                    + I18n.t("l'onglet MultiACE pour charger/décharger.");
         }
         if ("printing".equals(printState) || "paused".equals(printState)) {
-            return "Impression en cours"
-                    + ("paused".equals(printState) ? " (en pause)" : "")
-                    + " : chargement/déchargement refusé pour ne pas "
-                    + "ruiner l'impression.";
+            return I18n.t("Impression en cours")
+                    + ("paused".equals(printState) ? I18n.t(" (en pause)") : "")
+                    + I18n.t(" : chargement/déchargement refusé pour ne pas ")
+                    + I18n.t("ruiner l'impression.");
         }
         if (printState == null || printState.isEmpty()) {
-            return "État d'impression inconnu (imprimante injoignable ?) : "
-                    + "action refusée par sécurité.";
+            return I18n.t("État d'impression inconnu (imprimante injoignable ?) : ")
+                    + I18n.t("action refusée par sécurité.");
         }
         if (action == ACTION_LOAD && loadedKnown && loaded) {
-            return "Un filament est déjà chargé dans cette tête : "
-                    + "décharge-le d'abord.";
+            return I18n.t("Un filament est déjà chargé dans cette tête : ")
+                    + I18n.t("décharge-le d'abord.");
         }
         if (action == ACTION_UNLOAD && loadedKnown && !loaded) {
-            return "Aucun filament détecté dans cette tête : "
-                    + "rien à décharger.";
+            return I18n.t("Aucun filament détecté dans cette tête : ")
+                    + I18n.t("rien à décharger.");
         }
         if (action == ACTION_DECLARE && official) {
-            return "Bobine Snapmaker reconnue par RFID : l'imprimante "
-                    + "garde sa couleur/matériau, rien à déclarer.";
+            return I18n.t("Bobine Snapmaker reconnue par RFID : l'imprimante ")
+                    + I18n.t("garde sa couleur/matériau, rien à déclarer.");
         }
         return "";
     }
@@ -317,9 +317,9 @@ final class ToolheadFilamentLogic {
             return "ACE";
         }
         if (loadedKnown) {
-            return loaded ? "Chargé" : "Vide";
+            return loaded ? I18n.t("Chargé") : I18n.t("Vide");
         }
-        return "declared".equals(source) ? "Déclaré" : "";
+        return "declared".equals(source) ? I18n.t("Déclaré") : "";
     }
 
     private static boolean isHex(String value) {
@@ -334,7 +334,7 @@ final class ToolheadFilamentLogic {
 
     private static void checkHead(int head) {
         if (head < 0 || head > 3) {
-            throw new IllegalArgumentException("Tête hors limites : " + head);
+            throw new IllegalArgumentException(I18n.t("Tête hors limites : ") + head);
         }
     }
 }

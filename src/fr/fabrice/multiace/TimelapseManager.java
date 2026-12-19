@@ -333,8 +333,8 @@ final class TimelapseManager {
         session.frameCount = frames.size();
         if (!TimelapsePolicy.canAssemble(frames.size())) {
             session.state = "failed";
-            session.error = "Pas assez d'images (" + frames.size()
-                    + ") pour une vidéo.";
+            session.error = I18n.t("Pas assez d'images (") + frames.size()
+                    + I18n.t(") pour une vidéo.");
             writeMeta(context, session);
             return;
         }
@@ -365,8 +365,8 @@ final class TimelapseManager {
             video.delete();
             session.state = "failed";
             session.error = "Assemblage impossible : " + e.getMessage()
-                    + " Les images sont conservées, réessaie depuis "
-                    + "Photos et timelapses.";
+                    + I18n.t(" Les images sont conservées, réessaie depuis ")
+                    + I18n.t("Photos et timelapses.");
             writeMeta(context, session);
         }
     }
@@ -420,12 +420,12 @@ final class TimelapseManager {
                     PendingIntent.FLAG_UPDATE_CURRENT
                             | PendingIntent.FLAG_IMMUTABLE);
             String text = session.displayTitle()
-                    + " · vidéo dans la galerie (Movies/U1 Home) "
-                    + "et dans Plus → Photos et timelapses.";
+                    + I18n.t(" · vidéo dans la galerie (Movies/U1 Home) ")
+                    + I18n.t("et dans Plus → Photos et timelapses.");
             Notification notification = new Notification.Builder(
                     context, PrintMonitorService.CHANNEL_EVENTS)
                     .setSmallIcon(R.drawable.ic_nav_camera)
-                    .setContentTitle("Timelapse prêt")
+                    .setContentTitle(I18n.t("Timelapse prêt"))
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(text))
                     .setContentIntent(pending)
@@ -529,7 +529,7 @@ final class TimelapseManager {
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(frames.get(0).getAbsolutePath(), bounds);
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-            throw new IllegalStateException("première image illisible");
+            throw new IllegalStateException(I18n.t("première image illisible"));
         }
         double scale = Math.min(1.0, Math.min(
                 (double) MAX_VIDEO_WIDTH / bounds.outWidth,
@@ -630,7 +630,7 @@ final class TimelapseManager {
             muxer.release();
         }
         if (!output.isFile() || output.length() == 0) {
-            throw new IllegalStateException("vidéo vide");
+            throw new IllegalStateException(I18n.t("vidéo vide"));
         }
     }
 
@@ -739,7 +739,7 @@ final class TimelapseManager {
     static String[] intervalLabels() {
         String[] labels = new String[TimelapsePolicy.INTERVAL_CHOICES_SECONDS.length];
         for (int i = 0; i < labels.length; i++) {
-            labels[i] = "Toutes les " + TimelapsePolicy.intervalLabel(
+            labels[i] = I18n.t("Toutes les ") + TimelapsePolicy.intervalLabel(
                     TimelapsePolicy.INTERVAL_CHOICES_SECONDS[i]);
         }
         return labels;

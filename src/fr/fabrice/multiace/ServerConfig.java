@@ -53,7 +53,7 @@ final class ServerConfig {
 
     static void saveServerUrl(Context context, String normalizedUrl) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putString(PREF_URL, normalizedUrl).apply();
+                .edit().putString(PREF_URL, normalizedUrl).commit();
     }
 
     /** Origine (schéma://hôte[:port]) de l'adresse configurée. */

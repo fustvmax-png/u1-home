@@ -246,7 +246,9 @@ final class PrinterProfiles {
             editor.putString(PREF_ACTIVE_ID, active.id);
             editor.putString(ServerConfig.PREF_URL, active.url);
         }
-        editor.apply();
+        // Commit synchrone : l'id de profil doit survivre à une
+        // mise à jour immédiate (entretien rattaché au profil).
+        editor.commit();
     }
 
     private static boolean equalsNullable(String a, String b) {

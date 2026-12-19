@@ -108,30 +108,30 @@ final class MoonrakerUpload {
     static String errorFr(int code, String serverMessage) {
         String base;
         if (code == 401 || code == 403) {
-            base = "Envoi refusé : l’imprimante demande une "
+            base = I18n.t("Envoi refusé : l’imprimante demande une ")
                     + "autorisation (HTTP " + code + ").";
         } else if (code == 404) {
-            base = "Envoi refusé : service d’envoi introuvable sur "
-                    + "l’imprimante (HTTP 404).";
+            base = I18n.t("Envoi refusé : service d’envoi introuvable sur ")
+                    + I18n.t("l’imprimante (HTTP 404).");
         } else if (code == 411) {
-            base = "Envoi refusé : taille du fichier non annoncée "
-                    + "(HTTP 411). Réessaie avec cette version.";
+            base = I18n.t("Envoi refusé : taille du fichier non annoncée ")
+                    + I18n.t("(HTTP 411). Réessaie avec cette version.");
         } else if (code == 413) {
-            base = "Envoi refusé : fichier trop gros pour "
-                    + "l’imprimante (HTTP 413).";
+            base = I18n.t("Envoi refusé : fichier trop gros pour ")
+                    + I18n.t("l’imprimante (HTTP 413).");
         } else if (code == 507) {
-            base = "Envoi refusé : plus de place sur l’imprimante "
-                    + "(HTTP 507). Supprime de vieux fichiers.";
+            base = I18n.t("Envoi refusé : plus de place sur l’imprimante ")
+                    + I18n.t("(HTTP 507). Supprime de vieux fichiers.");
         } else if (code >= 500) {
-            base = "Envoi refusé : erreur de l’imprimante (HTTP "
+            base = I18n.t("Envoi refusé : erreur de l’imprimante (HTTP ")
                     + code + ").";
         } else if (code > 0) {
-            base = "Envoi refusé par l’imprimante (HTTP " + code + ").";
+            base = I18n.t("Envoi refusé par l’imprimante (HTTP ") + code + ").";
         } else {
-            base = "Envoi impossible : pas de réponse de l’imprimante.";
+            base = I18n.t("Envoi impossible : pas de réponse de l’imprimante.");
         }
         if (serverMessage != null && !serverMessage.isEmpty()) {
-            base += " Message de l’imprimante : " + serverMessage;
+            base += I18n.t(" Message de l’imprimante : ") + serverMessage;
         }
         return base;
     }
@@ -140,8 +140,8 @@ final class MoonrakerUpload {
     static String diagnostic(String filename, long fileBytes, int code,
             String serverMessage, String exception) {
         StringBuilder sb = new StringBuilder();
-        sb.append("Diagnostic envoi G-code U1 Home 9.2\n");
-        sb.append("Fichier : ").append(safeFilename(filename))
+        sb.append(I18n.t("Diagnostic envoi G-code U1 Home 9.2\n"));
+        sb.append(I18n.t("Fichier : ")).append(safeFilename(filename))
                 .append(" (").append(fileBytes).append(" octets)\n");
         sb.append("HTTP : ").append(code).append('\n');
         if (serverMessage != null && !serverMessage.isEmpty()) {
@@ -149,7 +149,7 @@ final class MoonrakerUpload {
                     .append(stripAddresses(serverMessage)).append('\n');
         }
         if (exception != null && !exception.isEmpty()) {
-            sb.append("Erreur : ").append(stripAddresses(exception))
+            sb.append(I18n.t("Erreur : ")).append(stripAddresses(exception))
                     .append('\n');
         }
         return sb.toString();
@@ -245,7 +245,7 @@ final class MoonrakerUpload {
         }
         if (sent != head.length + file.length()) {
             throw new java.io.IOException(
-                    "Fichier modifié pendant l’envoi (" + sent + "/"
+                    I18n.t("Fichier modifié pendant l’envoi (") + sent + "/"
                             + total + " octets).");
         }
         out.write(tail);

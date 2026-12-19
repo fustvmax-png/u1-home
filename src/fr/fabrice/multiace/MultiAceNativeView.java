@@ -94,6 +94,9 @@ final class MultiAceNativeView extends LinearLayout {
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private AceStateParser.State lastState;
+    /** Impression en cours + tête active (badge « En action »). */
+    private boolean printActive;
+    private int activeHead = -1;
     private String lastError = "";
     private long lastOkAtMs = 0;
     private String renderedSignature = null;
@@ -274,7 +277,7 @@ final class MultiAceNativeView extends LinearLayout {
     private void fetchNow() {
         final String url = serverUrl;
         if (url == null || url.isEmpty()) {
-            lastError = "Adresse de l'imprimante non configurée.";
+            lastError = I18n.t("Adresse de l'imprimante non configurée.");
             render();
             return;
         }
@@ -290,6 +293,9 @@ final class MultiAceNativeView extends LinearLayout {
             @Override public void run() {
                 AceStateParser.State parsed = null;
                 String error = "";
+                boolean activityKnown = false;
+                boolean activityPrinting = false;
+                int activityHead = -1;
                 try {
                     String json = httpGetText(freshStateUrl(url));
                     parsed = AceStateParser.parse(json);
@@ -297,21 +303,37 @@ final class MultiAceNativeView extends LinearLayout {
                         listener.onStateJson(json);
                     }
                     if (!parsed.parseOk) {
-                        error = "Réponse MultiACE illisible. "
-                                + "La page web reste disponible en secours.";
+                        error = I18n.t("Réponse MultiACE illisible. ")
+                                + I18n.t("La page web reste disponible en secours.");
                         parsed = null;
                     }
                 } catch (HttpStatusException e) {
                     error = e.code == 404
-                            ? "Service MultiACE introuvable sur cette "
-                                    + "imprimante (404). Vérifie que "
-                                    + "multiACE est activé, ou ouvre la "
-                                    + "page web en secours."
-                            : "MultiACE a répondu HTTP " + e.code + ".";
+                            ? I18n.t("Service MultiACE introuvable sur cette ")
+                                    + I18n.t("imprimante (404). Vérifie que ")
+                                    + I18n.t("multiACE est activé, ou ouvre la ")
+                                    + I18n.t("page web en secours.")
+                            : I18n.t("MultiACE a répondu HTTP ") + e.code + ".";
                 } catch (Exception e) {
-                    error = "Imprimante injoignable. Vérifie qu'elle est "
-                            + "allumée et que le téléphone est sur le même "
-                            + "Wi-Fi (ou Tailscale connecté).";
+                    error = I18n.t("Imprimante injoignable. Vérifie qu'elle est ")
+                            + I18n.t("allumée et que le téléphone est sur le même ")
+                            + I18n.t("Wi-Fi (ou Tailscale connecté).");
+                }
+                try {
+                    String activityJson = httpGetText(
+                            ServerConfig.originOf(url)
+                                    + "/printer/objects/query"
+                                    + "?print_stats=state&toolhead=extruder"
+                                    + "&extruder&extruder1&extruder2"
+                                    + "&extruder3");
+                    PrinterStatus activity = PrinterStatus
+                            .fromMoonrakerJson(activityJson);
+                    activityKnown = true;
+                    activityPrinting = activity.isActiveJob();
+                    activityHead = activity.activeToolhead;
+                } catch (Exception ignored) {
+                    // Activité inconnue : aucun « En action » plutôt
+                    // qu'un badge faux sur toutes les bobines.
                 }
                 fetchInFlight.set(false);
                 if (fetchPending.getAndSet(false) && running
@@ -324,6 +346,9 @@ final class MultiAceNativeView extends LinearLayout {
                 }
                 final AceStateParser.State result = parsed;
                 final String resultError = error;
+                final boolean resultActivityKnown = activityKnown;
+                final boolean resultPrinting = activityPrinting;
+                final int resultActiveHead = activityHead;
                 handler.post(new Runnable() {
                     @Override public void run() {
                         if (gen != generation) {
@@ -334,6 +359,9 @@ final class MultiAceNativeView extends LinearLayout {
                             lastOkAtMs = System.currentTimeMillis();
                         }
                         lastError = resultError;
+                        printActive = resultActivityKnown
+                                && resultPrinting;
+                        activeHead = printActive ? resultActiveHead : -1;
                         render();
                     }
                 });
@@ -423,17 +451,17 @@ final class MultiAceNativeView extends LinearLayout {
             return;
         }
         if (slot.isEmpty()) {
-            toast("Emplacement vide : rien à charger.");
+            toast(I18n.t("Emplacement vide : rien à charger."));
             return;
         }
         if (lastState.swapInProgress) {
-            toast("Échange en cours : commandes désactivées.");
+            toast(I18n.t("Échange en cours : commandes désactivées."));
             return;
         }
         List<Integer> candidates = AceStateParser.candidateHeads(
                 lastState, slot.aceIndex, slot.slotIndex);
         if (candidates.isEmpty()) {
-            toast("Aucune tête n'est câblée à cette unité ACE "
+            toast(I18n.t("Aucune tête n'est câblée à cette unité ACE ")
                     + "(mode Head).");
             return;
         }
@@ -448,19 +476,19 @@ final class MultiAceNativeView extends LinearLayout {
             String detail = toolhead != null && !toolhead.material.isEmpty()
                     ? " — actuellement " + toolhead.material
                     : toolhead != null && toolhead.hasFilament()
-                            ? " — filament présent" : " — libre";
+                            ? I18n.t(" — filament présent") : I18n.t(" — libre");
             labels[i] = "T" + (head + 1) + detail;
         }
         final List<Integer> choices = candidates;
         showDialog(new AlertDialog.Builder(getContext())
-                .setTitle("Charger vers quelle tête ?")
+                .setTitle(I18n.t("Charger vers quelle tête ?"))
                 .setItems(labels, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog,
                                                   int which) {
                         confirmLoad(slot, choices.get(which));
                     }
                 })
-                .setNegativeButton("Annuler", null));
+                .setNegativeButton(I18n.t("Annuler"), null));
     }
 
     private void confirmLoad(final AceStateParser.Slot slot, final int head) {
@@ -472,15 +500,15 @@ final class MultiAceNativeView extends LinearLayout {
             toast(e.getMessage());
             return;
         }
-        String material = slot.material.isEmpty() ? "ce filament"
+        String material = slot.material.isEmpty() ? I18n.t("ce filament")
                 : slot.material + (slot.brand.isEmpty() ? "" : " " + slot.brand);
         final String label = "Chargement T" + (head + 1);
-        final String message = "Charger " + material + " (ACE "
+        final String message = I18n.t("Charger ") + material + " (ACE "
                 + display(slot.aceIndex) + ", emplacement "
-                + display(slot.slotIndex) + ") vers la tête T" + (head + 1)
-                + " ?\n\nLa tête va chauffer et le filament sera alimenté.";
-        confirmWithPrintCheck("Charger le filament ?", message,
-                "Oui, charger", script, label);
+                + display(slot.slotIndex) + I18n.t(") vers la tête T") + (head + 1)
+                + I18n.t(" ?\n\nLa tête va chauffer et le filament sera alimenté.");
+        confirmWithPrintCheck(I18n.t("Charger le filament ?"), message,
+                I18n.t("Oui, charger"), script, label);
     }
 
     private void onUnloadTap(final int head) {
@@ -489,7 +517,7 @@ final class MultiAceNativeView extends LinearLayout {
             return;
         }
         if (lastState.swapInProgress) {
-            toast("Échange en cours : commandes désactivées.");
+            toast(I18n.t("Échange en cours : commandes désactivées."));
             return;
         }
         final String script;
@@ -502,11 +530,11 @@ final class MultiAceNativeView extends LinearLayout {
         AceStateParser.Toolhead toolhead = lastState.toolheadAt(head);
         String material = toolhead != null && !toolhead.material.isEmpty()
                 ? " (" + toolhead.material + ")" : "";
-        String message = "Décharger la tête T" + (head + 1) + material
-                + " ?\n\nLa tête va chauffer et le filament sera "
-                + "rétracté vers son ACE.";
-        confirmWithPrintCheck("Décharger la tête ?", message,
-                "Oui, décharger", script, "Déchargement T" + (head + 1));
+        String message = I18n.t("Décharger la tête T") + (head + 1) + material
+                + I18n.t(" ?\n\nLa tête va chauffer et le filament sera ")
+                + I18n.t("rétracté vers son ACE.");
+        confirmWithPrintCheck(I18n.t("Décharger la tête ?"), message,
+                I18n.t("Oui, décharger"), script, I18n.t("Déchargement T") + (head + 1));
     }
 
     /**
@@ -521,7 +549,7 @@ final class MultiAceNativeView extends LinearLayout {
                                        final String toastLabel) {
         final String url = serverUrl;
         if (url == null || url.isEmpty()) {
-            toast("Adresse de l'imprimante non configurée.");
+            toast(I18n.t("Adresse de l'imprimante non configurée."));
             return;
         }
         new Thread(new Runnable() {
@@ -540,22 +568,22 @@ final class MultiAceNativeView extends LinearLayout {
                         String fullMessage = message;
                         String positive = positiveLabel;
                         if (AceStateParser.isPrintActive(state)) {
-                            fullMessage = "⚠ Impression en cours"
+                            fullMessage = I18n.t("⚠ Impression en cours")
                                     + ("paused".equals(state)
-                                            ? " (en pause)" : "")
-                                    + " : cette action peut perturber "
-                                    + "ou ruiner l'impression.\n\n"
+                                            ? I18n.t(" (en pause)") : "")
+                                    + I18n.t(" : cette action peut perturber ")
+                                    + I18n.t("ou ruiner l'impression.\n\n")
                                     + message;
-                            positive = "Oui, malgré l'impression";
+                            positive = I18n.t("Oui, malgré l'impression");
                         } else if (state.isEmpty()) {
-                            fullMessage = "⚠ État d'impression inconnu "
-                                    + "(imprimante injoignable ?).\n\n"
+                            fullMessage = I18n.t("⚠ État d'impression inconnu ")
+                                    + I18n.t("(imprimante injoignable ?).\n\n")
                                     + message;
                         }
                         showDialog(new AlertDialog.Builder(getContext())
                                 .setTitle(title)
                                 .setMessage(fullMessage)
-                                .setNegativeButton("Annuler", null)
+                                .setNegativeButton(I18n.t("Annuler"), null)
                                 .setPositiveButton(positive,
                                         new DialogInterface.OnClickListener() {
                                             @Override public void onClick(
@@ -577,29 +605,29 @@ final class MultiAceNativeView extends LinearLayout {
             return;
         }
         if (lastState != null && lastState.swapInProgress) {
-            toast("Échange en cours : commandes désactivées.");
+            toast(I18n.t("Échange en cours : commandes désactivées."));
             return;
         }
         commandInFlight = true;
         renderedSignature = null;
         render();
-        toast(label + " : commande envoyée…");
+        toast(label + I18n.t(" : commande envoyée…"));
         new Thread(new Runnable() {
             @Override public void run() {
                 String outcome;
                 try {
                     postGcode(ServerConfig.originOf(url), script);
-                    outcome = label + " : terminé.";
+                    outcome = label + I18n.t(" : terminé.");
                 } catch (SocketTimeoutException e) {
-                    outcome = label + " : commande envoyée, mais pas de "
-                            + "réponse dans le délai. Vérifie l'état "
-                            + "ci-dessus avant de réessayer.";
+                    outcome = label + I18n.t(" : commande envoyée, mais pas de ")
+                            + I18n.t("réponse dans le délai. Vérifie l'état ")
+                            + I18n.t("ci-dessus avant de réessayer.");
                 } catch (HttpStatusException e) {
                     String detail = AceStateParser.errorMessage(e.body);
-                    outcome = label + " : refusé (HTTP " + e.code + ")"
+                    outcome = label + I18n.t(" : refusé (HTTP ") + e.code + ")"
                             + (detail.isEmpty() ? "." : " — " + truncate(detail));
                 } catch (Exception e) {
-                    outcome = label + " : échec, imprimante injoignable.";
+                    outcome = label + I18n.t(" : échec, imprimante injoignable.");
                 }
                 final String message = outcome;
                 handler.post(new Runnable() {
@@ -669,7 +697,7 @@ final class MultiAceNativeView extends LinearLayout {
             if (counted) {
                 openDialogs = Math.max(0, openDialogs - 1);
             }
-            toast("Impossible d'afficher la confirmation.");
+            toast(I18n.t("Impossible d'afficher la confirmation."));
         }
     }
 
@@ -697,11 +725,11 @@ final class MultiAceNativeView extends LinearLayout {
     private void onSpoolTap(final AceStateParser.Slot slot,
                             final AceStateParser.AceUnit ace) {
         if (lastState == null) {
-            toast("État MultiACE pas encore lu, réessaie dans un instant.");
+            toast(I18n.t("État MultiACE pas encore lu, réessaie dans un instant."));
             return;
         }
         if (commandInFlight) {
-            toast("Commande déjà en cours, attends sa fin.");
+            toast(I18n.t("Commande déjà en cours, attends sa fin."));
             return;
         }
         final int fedHead = lastState.headFedBy(slot.aceIndex, slot.slotIndex);
@@ -709,12 +737,12 @@ final class MultiAceNativeView extends LinearLayout {
                 .append(display(slot.aceIndex)).append(" · emplacement ")
                 .append(display(slot.slotIndex));
         if (fedHead >= 0) {
-            title.append(" · sur T").append(fedHead + 1);
+            title.append(I18n.t(" · sur T")).append(fedHead + 1);
         }
         String quantity = AcePhotoLogic.quantityDetail(
                 slot.remainingPercent, slot.remainingGrams);
-        String identity = slot.isEmpty() ? "Vide"
-                : (slot.material.isEmpty() ? "Matériau inconnu" : slot.material)
+        String identity = slot.isEmpty() ? I18n.t("Vide")
+                : (slot.material.isEmpty() ? I18n.t("Matériau inconnu") : slot.material)
                         + (slot.brand.isEmpty() ? "" : " " + slot.brand)
                         + (slot.subtype.isEmpty() ? "" : " " + slot.subtype)
                         + (slot.color.isEmpty() ? "" : " · " + slot.color)
@@ -785,7 +813,7 @@ final class MultiAceNativeView extends LinearLayout {
                             if (fed >= 0) {
                                 onUnloadTap(fed);
                             } else {
-                                toast("Cette bobine n'est plus chargée.");
+                                toast(I18n.t("Cette bobine n'est plus chargée."));
                             }
                             break;
                         case AcePhotoLogic.PANEL_COLOR:
@@ -807,7 +835,7 @@ final class MultiAceNativeView extends LinearLayout {
         AlertDialog dialog = new AlertDialog.Builder(getContext())
                 .setTitle(title.toString())
                 .setView(scroll)
-                .setNegativeButton("Fermer", null)
+                .setNegativeButton(I18n.t("Fermer"), null)
                 .create();
         holder[0] = dialog;
         showDialog(dialog);
@@ -816,8 +844,8 @@ final class MultiAceNativeView extends LinearLayout {
     /** Quantité d'une bobine liée, en grammes (ACE_SPOOL_SET). */
     private void onQuantityTap(final AceStateParser.Slot slot) {
         if (slot.spoolId.isEmpty()) {
-            toast("Aucune bobine liée : quantité non modifiable ici. "
-                    + "Lie une bobine dans la page web MultiACE.");
+            toast(I18n.t("Aucune bobine liée : quantité non modifiable ici. ")
+                    + I18n.t("Lie une bobine dans la page web MultiACE."));
             return;
         }
         final EditText input = new EditText(getContext());
@@ -829,12 +857,12 @@ final class MultiAceNativeView extends LinearLayout {
         }
         input.setSingleLine(true);
         showDialog(new AlertDialog.Builder(getContext())
-                .setTitle("Quantité de la bobine")
-                .setMessage("Grammes de filament restants (0 à 10000). "
-                        + "La page web MultiACE verra la même valeur.")
+                .setTitle(I18n.t("Quantité de la bobine"))
+                .setMessage(I18n.t("Grammes de filament restants (0 à 10000). ")
+                        + I18n.t("La page web MultiACE verra la même valeur."))
                 .setView(input)
-                .setNegativeButton("Annuler", null)
-                .setPositiveButton("Appliquer",
+                .setNegativeButton(I18n.t("Annuler"), null)
+                .setPositiveButton(I18n.t("Appliquer"),
                         new DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     DialogInterface dialog, int which) {
@@ -843,8 +871,8 @@ final class MultiAceNativeView extends LinearLayout {
                                     grams = Integer.parseInt(input.getText()
                                             .toString().trim());
                                 } catch (Exception e) {
-                                    toast("Quantité illisible : "
-                                            + "nombre de grammes.");
+                                    toast(I18n.t("Quantité illisible : ")
+                                            + I18n.t("nombre de grammes."));
                                     return;
                                 }
                                 executeSpoolWeight(slot, grams);
@@ -856,7 +884,7 @@ final class MultiAceNativeView extends LinearLayout {
                                     final int grams) {
         final String url = serverUrl;
         if (url == null || url.isEmpty() || commandInFlight) {
-            toast("Adresse de l'imprimante non configurée.");
+            toast(I18n.t("Adresse de l'imprimante non configurée."));
             return;
         }
         final String command;
@@ -870,7 +898,7 @@ final class MultiAceNativeView extends LinearLayout {
         commandInFlight = true;
         renderedSignature = null;
         render();
-        toast("Quantité : envoi…");
+        toast(I18n.t("Quantité : envoi…"));
         new Thread(new Runnable() {
             @Override public void run() {
                 String outcome;
@@ -883,12 +911,12 @@ final class MultiAceNativeView extends LinearLayout {
                     boolean ok = updated != null
                             && !Double.isNaN(updated.remainingGrams)
                             && Math.abs(updated.remainingGrams - grams) < 1.0;
-                    outcome = ok ? "Quantité mise à jour : " + grams + " g."
-                            : "Quantité envoyée, mais l'imprimante ne la "
-                                    + "confirme pas encore. Vérifie dans "
-                                    + "la page web MultiACE.";
+                    outcome = ok ? I18n.t("Quantité mise à jour : ") + grams + " g."
+                            : I18n.t("Quantité envoyée, mais l'imprimante ne la ")
+                                    + I18n.t("confirme pas encore. Vérifie dans ")
+                                    + I18n.t("la page web MultiACE.");
                 } catch (Exception e) {
-                    outcome = "Quantité : échec, imprimante injoignable.";
+                    outcome = I18n.t("Quantité : échec, imprimante injoignable.");
                 }
                 final String message = outcome;
                 handler.post(new Runnable() {
@@ -910,25 +938,25 @@ final class MultiAceNativeView extends LinearLayout {
         final CharSequence[] labels =
                 new CharSequence[AcePhotoLogic.COLOR_CHOICES.length + 1];
         for (int i = 0; i < AcePhotoLogic.COLOR_CHOICES.length; i++) {
-            labels[i] = "● " + AcePhotoLogic.COLOR_CHOICES[i][0]
+            labels[i] = "● " + I18n.t(AcePhotoLogic.COLOR_CHOICES[i][0])
                     + "  " + AcePhotoLogic.COLOR_CHOICES[i][1];
         }
-        labels[labels.length - 1] = "Couleur personnalisée (#RRGGBB)…";
+        labels[labels.length - 1] = I18n.t("Couleur personnalisée (#RRGGBB)…");
         showDialog(new AlertDialog.Builder(getContext())
-                .setTitle("Couleur de la bobine")
+                .setTitle(I18n.t("Couleur de la bobine"))
                 .setItems(labels, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog,
                                                   int which) {
                         if (which < AcePhotoLogic.COLOR_CHOICES.length) {
                             executeSlotOverride(slot,
                                     AcePhotoLogic.COLOR_CHOICES[which][1],
-                                    slot.material, "Couleur");
+                                    slot.material, I18n.t("Couleur"));
                         } else {
                             onCustomColorTap(slot);
                         }
                     }
                 })
-                .setNegativeButton("Annuler", null));
+                .setNegativeButton(I18n.t("Annuler"), null));
     }
 
     private void onCustomColorTap(final AceStateParser.Slot slot) {
@@ -937,40 +965,40 @@ final class MultiAceNativeView extends LinearLayout {
         input.setText(slot.color);
         input.setSingleLine(true);
         showDialog(new AlertDialog.Builder(getContext())
-                .setTitle("Couleur personnalisée")
-                .setMessage("Code couleur hexadécimal, par exemple #E53935.")
+                .setTitle(I18n.t("Couleur personnalisée"))
+                .setMessage(I18n.t("Code couleur hexadécimal, par exemple #E53935."))
                 .setView(input)
-                .setNegativeButton("Annuler", null)
-                .setPositiveButton("Appliquer",
+                .setNegativeButton(I18n.t("Annuler"), null)
+                .setPositiveButton(I18n.t("Appliquer"),
                         new DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     DialogInterface dialog, int which) {
                                 String color = AceStateParser.normalizeColor(
                                         input.getText().toString().trim());
                                 if (color.isEmpty()) {
-                                    toast("Couleur illisible : utilise "
-                                            + "le format #RRGGBB.");
+                                    toast(I18n.t("Couleur illisible : utilise ")
+                                            + I18n.t("le format #RRGGBB."));
                                     return;
                                 }
                                 executeSlotOverride(slot, color,
-                                        slot.material, "Couleur");
+                                        slot.material, I18n.t("Couleur"));
                             }
                         }));
     }
 
     private void onMaterialTap(final AceStateParser.Slot slot) {
         showDialog(new AlertDialog.Builder(getContext())
-                .setTitle("Matériau de la bobine")
+                .setTitle(I18n.t("Matériau de la bobine"))
                 .setItems(AcePhotoLogic.MATERIAL_CHOICES,
                         new DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     DialogInterface dialog, int which) {
                                 executeSlotOverride(slot, slot.color,
                                         AcePhotoLogic.MATERIAL_CHOICES[which],
-                                        "Matériau");
+                                        I18n.t("Matériau"));
                             }
                         })
-                .setNegativeButton("Annuler", null));
+                .setNegativeButton(I18n.t("Annuler"), null));
     }
 
     /**
@@ -984,7 +1012,7 @@ final class MultiAceNativeView extends LinearLayout {
                                      final String label) {
         final String url = serverUrl;
         if (url == null || url.isEmpty() || commandInFlight) {
-            toast("Adresse de l'imprimante non configurée.");
+            toast(I18n.t("Adresse de l'imprimante non configurée."));
             return;
         }
         final String body;
@@ -1030,19 +1058,19 @@ final class MultiAceNativeView extends LinearLayout {
                                     && material.equalsIgnoreCase(
                                             updated.material));
                     outcome = colorOk && materialOk
-                            ? label + " mis à jour, page web MultiACE "
-                                    + "synchronisée."
-                            : label + " envoyé, mais l'imprimante ne le "
-                                    + "confirme pas encore. Vérifie dans "
-                                    + "la page web MultiACE.";
+                            ? label + I18n.t(" mis à jour, page web MultiACE ")
+                                    + I18n.t("synchronisée.")
+                            : label + I18n.t(" envoyé, mais l'imprimante ne le ")
+                                    + I18n.t("confirme pas encore. Vérifie dans ")
+                                    + I18n.t("la page web MultiACE.");
                 } catch (HttpStatusException e) {
-                    outcome = label + " refusé par MultiACE (HTTP "
-                            + e.code + "). Cette version du firmware ne "
-                            + "permet peut-être pas de changer l'étiquette "
-                            + "depuis l'application : utilise la page web "
+                    outcome = label + I18n.t(" refusé par MultiACE (HTTP ")
+                            + e.code + I18n.t("). Cette version du firmware ne ")
+                            + I18n.t("permet peut-être pas de changer l'étiquette ")
+                            + I18n.t("depuis l'application : utilise la page web ")
                             + "MultiACE ci-dessous.";
                 } catch (Exception e) {
-                    outcome = label + " : échec, imprimante injoignable.";
+                    outcome = label + I18n.t(" : échec, imprimante injoignable.");
                 }
                 final String message = outcome;
                 handler.post(new Runnable() {
@@ -1101,9 +1129,9 @@ final class MultiAceNativeView extends LinearLayout {
 
         TextView state = new TextView(getContext());
         AceStateParser.Dryer dryer = ace.dryer;
-        StringBuilder text = new StringBuilder("♨ Séchage : ");
+        StringBuilder text = new StringBuilder(I18n.t("♨ Séchage : "));
         if (dryer.activeKnown && dryer.active) {
-            text.append("en cours");
+            text.append(I18n.t("en cours"));
             if (!Double.isNaN(dryer.temperature)) {
                 text.append(" · ").append(Math.round(dryer.temperature))
                         .append(" °C");
@@ -1117,12 +1145,12 @@ final class MultiAceNativeView extends LinearLayout {
                         .append(formatRemaining(dryer.remainingSeconds));
             }
         } else if (dryer.activeKnown) {
-            text.append("arrêté");
+            text.append(I18n.t("arrêté"));
         } else {
-            text.append("état inconnu");
+            text.append(I18n.t("état inconnu"));
         }
         if (!Double.isNaN(ace.humidity)) {
-            text.append(" · humidité ")
+            text.append(I18n.t(" · humidité "))
                     .append(Math.round(ace.humidity)).append(" %");
         }
         state.setText(text.toString());
@@ -1133,7 +1161,7 @@ final class MultiAceNativeView extends LinearLayout {
         row.addView(state, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
 
         boolean active = dryer.activeKnown && dryer.active;
-        Button button = actionButton(active ? "Arrêter" : "Démarrer", !active);
+        Button button = actionButton(active ? I18n.t("Arrêter") : I18n.t("Démarrer"), !active);
         boolean enabled = !commandInFlight && !lastState.swapInProgress
                 && (!ace.connectedKnown || ace.connected);
         button.setEnabled(enabled);
@@ -1158,30 +1186,30 @@ final class MultiAceNativeView extends LinearLayout {
             labels[i] = temps[i] + " °C";
         }
         showDialog(new AlertDialog.Builder(getContext())
-                .setTitle("Séchage ACE " + display(ace.index)
-                        + " : température")
+                .setTitle(I18n.t("Séchage ACE ") + display(ace.index)
+                        + I18n.t(" : température"))
                 .setItems(labels, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog,
                                                   int which) {
                         onDryDurationTap(ace, temps[which]);
                     }
                 })
-                .setNegativeButton("Annuler", null));
+                .setNegativeButton(I18n.t("Annuler"), null));
     }
 
     private void onDryDurationTap(final AceStateParser.AceUnit ace,
                                   final int tempC) {
         final int[] durations = {120, 240, 360};
-        CharSequence[] labels = {"2 heures", "4 heures", "6 heures"};
+        CharSequence[] labels = {I18n.t("2 heures"), I18n.t("4 heures"), I18n.t("6 heures")};
         showDialog(new AlertDialog.Builder(getContext())
-                .setTitle("Séchage à " + tempC + " °C : durée")
+                .setTitle(I18n.t("Séchage à ") + tempC + I18n.t(" °C : durée"))
                 .setItems(labels, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog,
                                                   int which) {
                         confirmDryStart(ace, tempC, durations[which]);
                     }
                 })
-                .setNegativeButton("Annuler", null));
+                .setNegativeButton(I18n.t("Annuler"), null));
     }
 
     private void confirmDryStart(AceStateParser.AceUnit ace, int tempC,
@@ -1195,16 +1223,16 @@ final class MultiAceNativeView extends LinearLayout {
             return;
         }
         showDialog(new AlertDialog.Builder(getContext())
-                .setTitle("Démarrer le séchage ?")
-                .setMessage("ACE " + display(ace.index) + " à " + tempC
-                        + " °C pendant " + (durationMinutes / 60)
-                        + " heures. L'ACE va chauffer.")
-                .setNegativeButton("Annuler", null)
-                .setPositiveButton("Oui, démarrer",
+                .setTitle(I18n.t("Démarrer le séchage ?"))
+                .setMessage("ACE " + display(ace.index) + I18n.t(" à ") + tempC
+                        + I18n.t(" °C pendant ") + (durationMinutes / 60)
+                        + I18n.t(" heures. L'ACE va chauffer."))
+                .setNegativeButton(I18n.t("Annuler"), null)
+                .setPositiveButton(I18n.t("Oui, démarrer"),
                         new DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     DialogInterface dialog, int which) {
-                                executeCommand(script, "Séchage");
+                                executeCommand(script, I18n.t("Séchage"));
                             }
                         }));
     }
@@ -1218,15 +1246,15 @@ final class MultiAceNativeView extends LinearLayout {
             return;
         }
         showDialog(new AlertDialog.Builder(getContext())
-                .setTitle("Arrêter le séchage ?")
-                .setMessage("Le séchage de l'ACE " + display(ace.index)
-                        + " sera arrêté.")
-                .setNegativeButton("Annuler", null)
-                .setPositiveButton("Oui, arrêter",
+                .setTitle(I18n.t("Arrêter le séchage ?"))
+                .setMessage(I18n.t("Le séchage de l'ACE ") + display(ace.index)
+                        + I18n.t(" sera arrêté."))
+                .setNegativeButton(I18n.t("Annuler"), null)
+                .setPositiveButton(I18n.t("Oui, arrêter"),
                         new DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     DialogInterface dialog, int which) {
-                                executeCommand(script, "Arrêt séchage");
+                                executeCommand(script, I18n.t("Arrêt séchage"));
                             }
                         }));
     }
@@ -1248,7 +1276,7 @@ final class MultiAceNativeView extends LinearLayout {
         // que l'onglet suit tout seul.
         if (lastOkAtMs > 0) {
             updatedText.setText((lastError.isEmpty()
-                    ? "Mis à jour à " : "Dernière info à ")
+                    ? I18n.t("Mis à jour à ") : I18n.t("Dernière info à "))
                     + timeLabel(lastOkAtMs));
         } else {
             updatedText.setText(serverUrl == null || serverUrl.isEmpty()
@@ -1262,7 +1290,8 @@ final class MultiAceNativeView extends LinearLayout {
             return;
         }
         String signature = (lastState == null ? "none" : lastState.signature())
-                + '|' + lastError + '|' + commandInFlight;
+                + '|' + lastError + '|' + commandInFlight
+                + '|' + printActive + '|' + activeHead;
         if (signature.equals(renderedSignature)) {
             return;
         }
@@ -1272,15 +1301,15 @@ final class MultiAceNativeView extends LinearLayout {
                 : AceStateParser.modeLabel(lastState.mode));
 
         if (lastState != null && lastState.swapInProgress) {
-            bannerText.setText("Échange en cours"
+            bannerText.setText(I18n.t("Échange en cours")
                     + (lastState.swapPhase.isEmpty() ? ""
                             : " (" + lastState.swapPhase + ")")
-                    + " — commandes désactivées.");
+                    + I18n.t(" — commandes désactivées."));
             bannerText.setVisibility(VISIBLE);
         } else if (!lastError.isEmpty() && lastState != null
                 && lastState.hasData()) {
             bannerText.setText(lastError + (lastOkAtMs > 0
-                    ? " Dernière info à " + timeLabel(lastOkAtMs) + "."
+                    ? I18n.t(" Dernière info à ") + timeLabel(lastOkAtMs) + "."
                     : ""));
             bannerText.setVisibility(VISIBLE);
         } else {
@@ -1300,15 +1329,15 @@ final class MultiAceNativeView extends LinearLayout {
             return;
         }
         if (lastState.aces.isEmpty()) {
-            content.addView(infoCard("Aucune unité ACE détectée",
-                    "Les têtes ci-dessus sont connues, mais aucune unité "
-                            + "ACE n'est signalée. Vérifie le branchement "
-                            + "USB et l'activation de multiACE."));
+            content.addView(infoCard(I18n.t("Aucune unité ACE détectée"),
+                    I18n.t("Les têtes ci-dessus sont connues, mais aucune unité ")
+                            + I18n.t("ACE n'est signalée. Vérifie le branchement ")
+                            + I18n.t("USB et l'activation de multiACE.")));
         }
         for (AceStateParser.AceUnit ace : lastState.aces) {
             content.addView(aceCard(ace));
         }
-        content.addView(sectionTitle("Têtes d'outil"));
+        content.addView(sectionTitle(I18n.t("Têtes d'outil")));
         content.addView(headsGrid());
         restoreScroll(scroll, scrollY);
     }
@@ -1329,24 +1358,24 @@ final class MultiAceNativeView extends LinearLayout {
         String title;
         String message;
         if (serverUrl == null || serverUrl.isEmpty()) {
-            title = "Adresse non configurée";
-            message = "Configure l'adresse de ton imprimante dans les "
-                    + "réglages pour afficher l'état MultiACE.";
+            title = I18n.t("Adresse non configurée");
+            message = I18n.t("Configure l'adresse de ton imprimante dans les ")
+                    + I18n.t("réglages pour afficher l'état MultiACE.");
         } else if (!lastError.isEmpty()) {
             title = "MultiACE indisponible";
             message = lastError;
         } else if (lastState != null && lastState.parseOk) {
-            title = "Aucune unité ACE détectée";
-            message = "L'imprimante répond, mais ne signale aucune unité "
-                    + "ACE ni tête. Vérifie le branchement USB et "
-                    + "l'activation de multiACE.";
+            title = I18n.t("Aucune unité ACE détectée");
+            message = I18n.t("L'imprimante répond, mais ne signale aucune unité ")
+                    + I18n.t("ACE ni tête. Vérifie le branchement USB et ")
+                    + I18n.t("l'activation de multiACE.");
         } else {
             title = "Chargement…";
-            message = "Lecture de l'état MultiACE sur l'imprimante.";
+            message = I18n.t("Lecture de l'état MultiACE sur l'imprimante.");
         }
         LinearLayout card = infoCard(title, message);
         if (serverUrl != null && !serverUrl.isEmpty()) {
-            Button retry = actionButton("Réessayer", true);
+            Button retry = actionButton(I18n.t("Réessayer"), true);
             retry.setOnClickListener(new OnClickListener() {
                 @Override public void onClick(View v) {
                     fetchNow();
@@ -1418,8 +1447,11 @@ final class MultiAceNativeView extends LinearLayout {
         top.setOrientation(HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView label = new TextView(getContext());
-        label.setText("T" + (headIndex + 1));
-        label.setTextColor(COLOR_MUTED);
+        label.setText("T" + (headIndex + 1)
+                + (AcePhotoLogic.inAction(headIndex, printActive,
+                        activeHead) ? I18n.t(" · En action") : ""));
+        label.setTextColor(AcePhotoLogic.inAction(headIndex,
+                printActive, activeHead) ? COLOR_ORANGE : COLOR_MUTED);
         label.setTextSize(13);
         label.setTypeface(Typeface.DEFAULT_BOLD);
         top.addView(label, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
@@ -1434,7 +1466,7 @@ final class MultiAceNativeView extends LinearLayout {
                 : !head.material.isEmpty()
                         ? head.material
                                 + (head.brand.isEmpty() ? "" : " " + head.brand)
-                        : hasFilament ? "Filament chargé" : "Vide");
+                        : hasFilament ? I18n.t("Filament chargé") : I18n.t("Vide"));
         material.setTextColor(COLOR_TEXT);
         material.setTextSize(15);
         material.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1448,14 +1480,14 @@ final class MultiAceNativeView extends LinearLayout {
         } else if (hasFilament) {
             source.setText("Source inconnue");
         } else {
-            source.setText("Aucun filament");
+            source.setText(I18n.t("Aucun filament"));
         }
         source.setTextColor(COLOR_MUTED);
         source.setTextSize(12);
         source.setPadding(0, dp(2), 0, dp(10));
         card.addView(source);
 
-        Button unload = actionButton("Décharger", false);
+        Button unload = actionButton(I18n.t("Décharger"), false);
         boolean enabled = hasFilament && !commandInFlight
                 && !lastState.swapInProgress;
         unload.setEnabled(enabled);
@@ -1496,10 +1528,10 @@ final class MultiAceNativeView extends LinearLayout {
             status.setText("● Actif");
             status.setTextColor(COLOR_BLUE);
         } else if (ace.connectedKnown && !ace.connected) {
-            status.setText("Non connecté");
+            status.setText(I18n.t("Non connecté"));
             status.setTextColor(COLOR_RED);
         } else {
-            status.setText("● Connecté");
+            status.setText(I18n.t("● Connecté"));
             status.setTextColor(COLOR_GREEN);
         }
         status.setTextSize(12);
@@ -1520,8 +1552,8 @@ final class MultiAceNativeView extends LinearLayout {
         if (ace.slots.isEmpty()) {
             TextView empty = new TextView(getContext());
             empty.setText(ace.connectedKnown && !ace.connected
-                    ? "Unité non connectée : aucun emplacement à afficher."
-                    : "Aucun emplacement signalé par cette unité.");
+                    ? I18n.t("Unité non connectée : aucun emplacement à afficher.")
+                    : I18n.t("Aucun emplacement signalé par cette unité."));
             empty.setTextColor(COLOR_MUTED);
             empty.setTextSize(13);
             empty.setPadding(0, dp(10), 0, 0);
@@ -1538,7 +1570,8 @@ final class MultiAceNativeView extends LinearLayout {
                         slot.aceIndex, slot.slotIndex);
             }
         }
-        photo.setData(ace.slots, headFed, lastState.displayIndexBase);
+        photo.setData(ace.slots, headFed, lastState.displayIndexBase,
+                printActive, activeHead);
         photo.setListener(new AcePhotoView.Listener() {
             @Override public void onSpoolTap(int slotIndex) {
                 AceStateParser.Slot slot = AceStateParser.findSlot(
@@ -1547,7 +1580,7 @@ final class MultiAceNativeView extends LinearLayout {
                     MultiAceNativeView.this.onSpoolTap(slot, aceUnit);
                 } else {
                     toast("Emplacement " + (slotIndex + 1)
-                            + " pas encore signalé par cet ACE.");
+                            + I18n.t(" pas encore signalé par cet ACE."));
                 }
             }
         });
@@ -1558,8 +1591,8 @@ final class MultiAceNativeView extends LinearLayout {
         card.addView(slotButtonsRow(ace, headFed));
 
         TextView hint = new TextView(getContext());
-        hint.setText("Touches Charger/Décharger sous chaque bobine. "
-                + "Touche une bobine sur la photo : couleur, matériau.");
+        hint.setText(I18n.t("Touches Charger/Décharger sous chaque bobine. ")
+                + I18n.t("Touche une bobine sur la photo : couleur, matériau."));
         hint.setTextColor(COLOR_MUTED);
         hint.setTextSize(12);
         hint.setPadding(0, dp(8), 0, 0);
@@ -1615,7 +1648,7 @@ final class MultiAceNativeView extends LinearLayout {
                             ? action.label.replace("↓ ", "")
                                     .replace("↑ ", "")
                                     + (fedHead >= 0
-                                            ? " la tête T" + (fedHead + 1)
+                                            ? I18n.t(" la tête T") + (fedHead + 1)
                                             : "")
                             : action.reason);
             button.setContentDescription(description);
@@ -1630,7 +1663,7 @@ final class MultiAceNativeView extends LinearLayout {
                         int currentFed = lastState == null ? -1
                                 : lastState.headFedBy(ace.index, slotIndex);
                         if (current == null || current.isEmpty()) {
-                            toast("Emplacement vide : rien à charger.");
+                            toast(I18n.t("Emplacement vide : rien à charger."));
                         } else if (currentFed >= 0) {
                             onUnloadTap(currentFed);
                         } else {
@@ -1652,7 +1685,7 @@ final class MultiAceNativeView extends LinearLayout {
     private String environmentLine(AceStateParser.AceUnit ace) {
         StringBuilder sb = new StringBuilder();
         if (!Double.isNaN(ace.humidity)) {
-            appendPart(sb, "Humidité " + Math.round(ace.humidity) + " %");
+            appendPart(sb, I18n.t("Humidité ") + Math.round(ace.humidity) + " %");
         }
         if (!Double.isNaN(ace.temperature)) {
             appendPart(sb, Math.round(ace.temperature) + " °C");
@@ -1660,7 +1693,7 @@ final class MultiAceNativeView extends LinearLayout {
         AceStateParser.Dryer dryer = ace.dryer;
         if (dryer.known) {
             if (dryer.activeKnown && dryer.active) {
-                StringBuilder drying = new StringBuilder("Séchage actif");
+                StringBuilder drying = new StringBuilder(I18n.t("Séchage actif"));
                 if (!Double.isNaN(dryer.temperature)) {
                     drying.append(" · ").append(Math.round(dryer.temperature))
                             .append(" °C");
@@ -1678,7 +1711,7 @@ final class MultiAceNativeView extends LinearLayout {
                 }
                 appendPart(sb, drying.toString());
             } else if (dryer.activeKnown) {
-                appendPart(sb, "Séchage arrêté");
+                appendPart(sb, I18n.t("Séchage arrêté"));
             }
         }
         if (!ace.protocol.isEmpty()) {
@@ -1750,7 +1783,7 @@ final class MultiAceNativeView extends LinearLayout {
         bg.setColor(parsed == 0 ? COLOR_BORDER : parsed);
         bg.setStroke(dp(1), COLOR_BORDER);
         dot.setBackground(bg);
-        dot.setContentDescription("Couleur " + color);
+        dot.setContentDescription(I18n.t("Couleur ") + color);
         dot.setLayoutParams(new LayoutParams(dp(14), dp(14)));
         return dot;
     }

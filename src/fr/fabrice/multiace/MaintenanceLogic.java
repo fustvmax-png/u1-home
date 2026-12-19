@@ -89,11 +89,11 @@ final class MaintenanceLogic {
      */
     static State defaultState(long nowMillis) {
         State state = new State();
-        state.reminders.add(reminder("plateau", "Nettoyage du plateau",
+        state.reminders.add(reminder("plateau", I18n.t("Nettoyage du plateau"),
                 ThresholdType.HOURS, 20, nowMillis));
-        state.reminders.add(reminder("buses", "Vérification des buses",
+        state.reminders.add(reminder("buses", I18n.t("Vérification des buses"),
                 ThresholdType.HOURS, 50, nowMillis));
-        state.reminders.add(reminder("axes", "Graissage des axes",
+        state.reminders.add(reminder("axes", I18n.t("Graissage des axes"),
                 ThresholdType.HOURS, 100, nowMillis));
         return state;
     }
@@ -269,11 +269,11 @@ final class MaintenanceLogic {
         }
         StringBuilder label = new StringBuilder();
         if (!state.deletedHistoryUids.isEmpty()) {
-            label.append("Compteurs conservés : ")
+            label.append(I18n.t("Compteurs conservés : "))
                     .append(state.deletedHistoryUids.size())
                     .append(state.deletedHistoryUids.size() > 1
-                            ? " impressions supprimées incluses"
-                            : " impression supprimée incluse");
+                            ? I18n.t(" impressions supprimées incluses")
+                            : I18n.t(" impression supprimée incluse"));
         }
         if (state.manualAdjustHours > 0 || state.manualAdjustCount > 0) {
             if (label.length() > 0) {
@@ -282,7 +282,7 @@ final class MaintenanceLogic {
             label.append("ajustement manuel +")
                     .append(formatHours(state.manualAdjustHours))
                     .append(" / +").append(state.manualAdjustCount)
-                    .append(" impression(s)");
+                    .append(I18n.t(" impression(s)"));
         }
         return label.toString();
     }
@@ -293,7 +293,7 @@ final class MaintenanceLogic {
             return "—";
         }
         if (hours < 10) {
-            return String.format(java.util.Locale.FRANCE, "%.1f h", hours);
+            return String.format(I18n.locale(), "%.1f h", hours);
         }
         return Math.round(hours) + " h";
     }
@@ -302,10 +302,198 @@ final class MaintenanceLogic {
         double threshold = sanitizeThreshold(reminder.threshold);
         String value = threshold == Math.floor(threshold)
                 ? String.valueOf((long) threshold)
-                : String.format(java.util.Locale.FRANCE, "%.1f", threshold);
+                : String.format(I18n.locale(), "%.1f", threshold);
         return reminder.type == ThresholdType.DAYS
-                ? "tous les " + value + " jours"
-                : "toutes les " + value + " h d'impression";
+                ? I18n.t("tous les ") + value + I18n.t(" jours")
+                : I18n.t("toutes les ") + value + I18n.t(" h d'impression");
+    }
+
+
+    // ------------------------------------- Persistance stable (10.2)
+    // Bug signalé : compteurs/rappels remis à zéro à chaque mise
+    // à jour. L'ancien état vivait sous maintenance_<idProfil> :
+    // profil recréé, adresse changée (locale <-> Tailscale) ou
+    // état créé sous maintenance_default avant le profil, et
+    // tout repartait de zéro. Le nouvel état vit sous une clé
+    // canonique par imprimante (hôte), reliée par alias à l'id
+    // de profil et aux autres hôtes de la même machine ; les
+    // anciennes clés sont migrées/fusionnées, jamais écrasées
+    // par un état par défaut.
+
+    /** Clé canonique stable pour un hôte d'imprimante. */
+    static String stableKeyForHost(String host) {
+        String clean = host == null ? "" : host.trim()
+                .toLowerCase(java.util.Locale.ROOT);
+        if (clean.startsWith("[") && clean.endsWith("]")) {
+            clean = clean.substring(1, clean.length() - 1);
+        }
+        if (clean.isEmpty()) {
+            return "maintenance_v2_default";
+        }
+        StringBuilder out = new StringBuilder("maintenance_v2_host_");
+        for (int i = 0; i < clean.length(); i++) {
+            out.append(String.format(java.util.Locale.ROOT,
+                    "%02x", (int) clean.charAt(i)));
+        }
+        return out.toString();
+    }
+
+    /** Richesse d'un état : journal, suppressions, compteurs. */
+    static long stateScore(State state) {
+        if (state == null) {
+            return -1;
+        }
+        long score = state.journal.size() * 100000L
+                + state.deletedHistoryUids.size() * 1000L
+                + state.deletedHistoryCount * 100L
+                + state.manualAdjustCount * 100L
+                + (long) (state.deletedHistorySeconds / 3600.0) * 10L
+                + (long) state.manualAdjustHours * 10L;
+        if (state.cachedTotalHours >= 0) {
+            score += 500 + (long) state.cachedTotalHours;
+        }
+        for (Reminder reminder : state.reminders) {
+            if (reminder.hoursAtLastDone > 0) {
+                score += 50;
+            }
+            if (reminder.lastDoneAtMillis > 0) {
+                score += 5;
+            }
+        }
+        return score;
+    }
+
+    /** État par défaut frais : rien à conserver dedans. */
+    static boolean isFreshDefault(State state) {
+        return state != null && state.journal.isEmpty()
+                && state.deletedHistoryUids.isEmpty()
+                && state.deletedHistoryCount == 0
+                && state.manualAdjustCount == 0
+                && state.manualAdjustHours == 0
+                && state.cachedTotalHours < 0;
+    }
+
+    /**
+     * Fusionne deux états de la même imprimante sans rien
+     * réinitialiser : rappels par id (dernier « Fait » le plus
+     * récent / heures les plus hautes gagnent), journal uni,
+     * compteurs et compensations au maximum, uids unis.
+     */
+    static State mergeStates(State a, State b) {
+        if (a == null) {
+            return b;
+        }
+        if (b == null) {
+            return a;
+        }
+        State out = new State();
+        java.util.Map<String, Reminder> byId =
+                new java.util.LinkedHashMap<>();
+        for (State state : new State[] {a, b}) {
+            for (Reminder reminder : state.reminders) {
+                String key = reminder.id.isEmpty()
+                        ? reminder.name : reminder.id;
+                Reminder existing = byId.get(key);
+                // Un rappel par défaut frais (jamais fait, 0 h)
+                // créé à la mise à jour a une date récente mais
+                // ne doit jamais écraser un vrai dernier « Fait ».
+                boolean reminderDone = reminder.hoursAtLastDone > 0;
+                boolean existingDone = existing != null
+                        && existing.hoursAtLastDone > 0;
+                if (existing == null
+                        || (reminderDone && !existingDone)
+                        || (reminderDone == existingDone
+                                && (reminder.lastDoneAtMillis
+                                        > existing.lastDoneAtMillis
+                                        || (reminder.lastDoneAtMillis
+                                                == existing
+                                                        .lastDoneAtMillis
+                                                && reminder
+                                                        .hoursAtLastDone
+                                                        > existing
+                                                                .hoursAtLastDone)))) {
+                    byId.put(key, reminder.copy());
+                }
+            }
+        }
+        out.reminders.addAll(byId.values());
+        java.util.Set<String> seenJournal = new java.util.HashSet<>();
+        List<JournalEntry> journal = new ArrayList<>();
+        for (State state : new State[] {a, b}) {
+            for (JournalEntry entry : state.journal) {
+                String key = entry.reminderName + "|"
+                        + entry.doneAtMillis;
+                if (seenJournal.add(key)) {
+                    JournalEntry copy = new JournalEntry();
+                    copy.reminderName = entry.reminderName;
+                    copy.doneAtMillis = entry.doneAtMillis;
+                    copy.totalHoursAtDone = entry.totalHoursAtDone;
+                    journal.add(copy);
+                }
+            }
+        }
+        java.util.Collections.sort(journal,
+                new java.util.Comparator<JournalEntry>() {
+                    @Override public int compare(JournalEntry x,
+                                                 JournalEntry y) {
+                        return Long.compare(y.doneAtMillis,
+                                x.doneAtMillis);
+                    }
+                });
+        while (journal.size() > MAX_JOURNAL_ENTRIES) {
+            journal.remove(journal.size() - 1);
+        }
+        out.journal.addAll(journal);
+        State fresher = a.countersUpdatedAtMillis
+                >= b.countersUpdatedAtMillis ? a : b;
+        out.cachedTotalHours = Math.max(a.cachedTotalHours,
+                b.cachedTotalHours);
+        out.cachedPrintCount = Math.max(a.cachedPrintCount,
+                b.cachedPrintCount);
+        out.countersUpdatedAtMillis = Math.max(
+                a.countersUpdatedAtMillis, b.countersUpdatedAtMillis);
+        if (fresher.cachedTotalHours >= 0
+                && fresher.cachedTotalHours >= out.cachedTotalHours) {
+            out.cachedPrintCount = Math.max(out.cachedPrintCount,
+                    fresher.cachedPrintCount);
+        }
+        out.deletedHistorySeconds = Math.max(a.deletedHistorySeconds,
+                b.deletedHistorySeconds);
+        out.deletedHistoryCount = Math.max(a.deletedHistoryCount,
+                b.deletedHistoryCount);
+        out.deletedHistoryFilamentMm = Math.max(
+                a.deletedHistoryFilamentMm, b.deletedHistoryFilamentMm);
+        out.deletedHistoryUids.addAll(a.deletedHistoryUids);
+        out.deletedHistoryUids.addAll(b.deletedHistoryUids);
+        out.manualAdjustHours = Math.max(a.manualAdjustHours,
+                b.manualAdjustHours);
+        out.manualAdjustCount = Math.max(a.manualAdjustCount,
+                b.manualAdjustCount);
+        out.manualAdjustFilamentMm = Math.max(
+                a.manualAdjustFilamentMm, b.manualAdjustFilamentMm);
+        return out;
+    }
+
+    /**
+     * Garantit des rappels sans réinitialiser un état existant :
+     * état vide/corrompu mais compteurs connus -> rappels par
+     * défaut calés sur le total connu, pas remis à zéro.
+     */
+    static State ensureReminders(State state, long nowMillis) {
+        if (state == null) {
+            return defaultState(nowMillis);
+        }
+        if (!state.reminders.isEmpty()) {
+            return state;
+        }
+        State defaults = defaultState(nowMillis);
+        for (Reminder reminder : defaults.reminders) {
+            if (state.cachedTotalHours >= 0) {
+                reminder.hoursAtLastDone = state.cachedTotalHours;
+            }
+            state.reminders.add(reminder);
+        }
+        return state;
     }
 
     // ------------------------------------------------------ Sérialisation

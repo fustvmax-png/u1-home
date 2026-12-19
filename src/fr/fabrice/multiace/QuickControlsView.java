@@ -129,7 +129,7 @@ final class QuickControlsView extends LinearLayout {
             top.setOrientation(HORIZONTAL);
             top.setGravity(Gravity.CENTER_VERTICAL);
             labelText = new TextView(getContext());
-            labelText.setText(bed ? "Plateau" : "Buse active");
+            labelText.setText(bed ? I18n.t("Plateau") : "Buse active");
             labelText.setTextColor(COLOR_MUTED);
             labelText.setTextSize(14);
             top.addView(labelText,
@@ -150,8 +150,8 @@ final class QuickControlsView extends LinearLayout {
             controls.setPadding(0, dp(8), 0, 0);
             minusButton = smallButton("−");
             minusButton.setContentDescription(bed
-                    ? "Diminuer la cible du plateau"
-                    : "Diminuer la cible de la buse");
+                    ? I18n.t("Diminuer la cible du plateau")
+                    : I18n.t("Diminuer la cible de la buse"));
             minusButton.setOnClickListener(new OnClickListener() {
                 @Override public void onClick(View v) {
                     step(-QuickControlsLogic.TEMP_STEP_C);
@@ -169,8 +169,8 @@ final class QuickControlsView extends LinearLayout {
                     new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1.4f));
             plusButton = smallButton("+");
             plusButton.setContentDescription(bed
-                    ? "Augmenter la cible du plateau"
-                    : "Augmenter la cible de la buse");
+                    ? I18n.t("Augmenter la cible du plateau")
+                    : I18n.t("Augmenter la cible de la buse"));
             plusButton.setOnClickListener(new OnClickListener() {
                 @Override public void onClick(View v) {
                     step(QuickControlsLogic.TEMP_STEP_C);
@@ -183,7 +183,7 @@ final class QuickControlsView extends LinearLayout {
             LinearLayout actions = new LinearLayout(getContext());
             actions.setOrientation(HORIZONTAL);
             actions.setPadding(0, dp(8), 0, 0);
-            offButton = smallButton("Éteindre");
+            offButton = smallButton(I18n.t("Éteindre"));
             offButton.setOnClickListener(new OnClickListener() {
                 @Override public void onClick(View v) {
                     setPending(0);
@@ -191,7 +191,7 @@ final class QuickControlsView extends LinearLayout {
             });
             actions.addView(offButton, new LayoutParams(
                     0, LayoutParams.WRAP_CONTENT, 1f));
-            sendButton = smallButton("Envoyer");
+            sendButton = smallButton(I18n.t("Envoyer"));
             sendButton.setBackground(rounded(COLOR_BLUE, 12));
             sendButton.setTextColor(Color.WHITE);
             sendButton.setOnClickListener(new OnClickListener() {
@@ -272,10 +272,10 @@ final class QuickControlsView extends LinearLayout {
 
         String displayName() {
             if (bed) {
-                return "le plateau";
+                return I18n.t("le plateau");
             }
             String label = QuickControlsLogic.nozzleLabel(heaterName);
-            return "la buse active" + (label.isEmpty() ? "" : " (" + label + ")");
+            return I18n.t("la buse active") + (label.isEmpty() ? "" : " (" + label + ")");
         }
     }
 
@@ -303,10 +303,10 @@ final class QuickControlsView extends LinearLayout {
         bedControl = new HeaterControl(true);
         tempPanelContent.addView(bedControl.root);
         TextView hint = new TextView(context);
-        hint.setText("Cible modifiée par +/− (pas de "
-                + QuickControlsLogic.TEMP_STEP_C + " °C), puis « Envoyer » "
-                + "et confirmation. Bornes : buse "
-                + QuickControlsLogic.NOZZLE_MAX_C + " °C, plateau "
+        hint.setText(I18n.t("Cible modifiée par +/− (pas de ")
+                + QuickControlsLogic.TEMP_STEP_C + I18n.t(" °C), puis « Envoyer » ")
+                + I18n.t("et confirmation. Bornes : buse ")
+                + QuickControlsLogic.NOZZLE_MAX_C + I18n.t(" °C, plateau ")
                 + QuickControlsLogic.BED_MAX_C + " °C max.");
         hint.setTextColor(COLOR_MUTED);
         hint.setTextSize(11);
@@ -320,22 +320,22 @@ final class QuickControlsView extends LinearLayout {
         lightStateText = new TextView(context);
         fanStateText = new TextView(context);
         tempStateText = new TextView(context);
-        iconRow.addView(iconCard(R.drawable.ic_qc_light, "Lumière",
+        iconRow.addView(iconCard(R.drawable.ic_qc_light, I18n.t("Lumière"),
                 lightStateText, new OnClickListener() {
                     @Override public void onClick(View v) {
-                        showPanel("Éclairage", lightPanelContent);
+                        showPanel(I18n.t("Éclairage"), lightPanelContent);
                     }
                 }), iconCardParams(0));
-        iconRow.addView(iconCard(R.drawable.ic_qc_fan, "Ventilateurs",
+        iconRow.addView(iconCard(R.drawable.ic_qc_fan, I18n.t("Ventilateurs"),
                 fanStateText, new OnClickListener() {
                     @Override public void onClick(View v) {
-                        showPanel("Ventilateurs", fanPanelContent);
+                        showPanel(I18n.t("Ventilateurs"), fanPanelContent);
                     }
                 }), iconCardParams(dp(10)));
-        iconRow.addView(iconCard(R.drawable.ic_qc_temp, "Températures",
+        iconRow.addView(iconCard(R.drawable.ic_qc_temp, I18n.t("Températures"),
                 tempStateText, new OnClickListener() {
                     @Override public void onClick(View v) {
-                        showPanel("Températures", tempPanelContent);
+                        showPanel(I18n.t("Températures"), tempPanelContent);
                     }
                 }), iconCardParams(dp(10)));
         addView(iconRow, new LayoutParams(
@@ -400,10 +400,10 @@ final class QuickControlsView extends LinearLayout {
             new AlertDialog.Builder(getContext())
                     .setTitle(title)
                     .setView(scroll)
-                    .setPositiveButton("Fermer", null)
+                    .setPositiveButton(I18n.t("Fermer"), null)
                     .show();
         } catch (Exception e) {
-            toast("Impossible d'ouvrir le panneau " + title + ".");
+            toast(I18n.t("Impossible d'ouvrir le panneau ") + title + ".");
         }
         if (running) {
             fetchNow();
@@ -419,7 +419,7 @@ final class QuickControlsView extends LinearLayout {
             return;
         }
         if (discovery.lights.isEmpty()) {
-            lightStateText.setText("Non détectée");
+            lightStateText.setText(I18n.t("Non détectée"));
         } else if (snapshot == null) {
             lightStateText.setText("—");
         } else {
@@ -432,10 +432,10 @@ final class QuickControlsView extends LinearLayout {
                     anyOn = anyOn || on;
                 }
             }
-            lightStateText.setText(!known ? "—" : anyOn ? "Allumée" : "Éteinte");
+            lightStateText.setText(!known ? "—" : anyOn ? I18n.t("Allumée") : I18n.t("Éteinte"));
         }
         if (discovery.fans.isEmpty()) {
-            fanStateText.setText("Non détectés");
+            fanStateText.setText(I18n.t("Non détectés"));
         } else {
             int max = -1;
             if (snapshot != null) {
@@ -447,7 +447,7 @@ final class QuickControlsView extends LinearLayout {
                 }
             }
             fanStateText.setText(discovery.fans.size()
-                    + (discovery.fans.size() > 1 ? " ventilateurs" : " ventilateur")
+                    + (discovery.fans.size() > 1 ? " ventilateurs" : I18n.t(" ventilateur"))
                     + (max >= 0 ? " • max " + max + " %" : ""));
         }
         if (snapshot == null) {
@@ -531,7 +531,7 @@ final class QuickControlsView extends LinearLayout {
     private void fetchNow() {
         final String url = serverUrl;
         if (url == null || url.isEmpty()) {
-            lastError = "Adresse de l'imprimante non configurée.";
+            lastError = I18n.t("Adresse de l'imprimante non configurée.");
             render();
             return;
         }
@@ -557,13 +557,13 @@ final class QuickControlsView extends LinearLayout {
                                     origin, found.queryObjects()));
                     read = QuickControlsLogic.parseQueryJson(queryJson, found);
                     if (!read.parseOk) {
-                        error = "État des contrôles illisible.";
+                        error = I18n.t("État des contrôles illisible.");
                         read = null;
                     }
                 } catch (HttpStatusException e) {
-                    error = "Imprimante : réponse HTTP " + e.code + ".";
+                    error = I18n.t("Imprimante : réponse HTTP ") + e.code + ".";
                 } catch (Exception e) {
-                    error = "Imprimante injoignable pour les contrôles rapides.";
+                    error = I18n.t("Imprimante injoignable pour les contrôles rapides.");
                 }
                 fetchInFlight.set(false);
                 final QuickControlsLogic.Discovery resultDiscovery = found;
@@ -645,7 +645,7 @@ final class QuickControlsView extends LinearLayout {
     private void postGcode(String script) throws Exception {
         String url = serverUrl;
         if (url == null) {
-            throw new IllegalStateException("Adresse non configurée");
+            throw new IllegalStateException(I18n.t("Adresse non configurée"));
         }
         HttpURLConnection connection = null;
         try {
@@ -684,10 +684,10 @@ final class QuickControlsView extends LinearLayout {
                     postGcode(script);
                 } catch (HttpStatusException e) {
                     String detail = AceStateParser.errorMessage(e.body);
-                    error = label + " : refusé (HTTP " + e.code + ")"
+                    error = label + I18n.t(" : refusé (HTTP ") + e.code + ")"
                             + (detail.isEmpty() ? "." : " — " + truncate(detail));
                 } catch (Exception e) {
-                    error = label + " : échec, imprimante injoignable.";
+                    error = label + I18n.t(" : échec, imprimante injoignable.");
                 }
                 final String message = error;
                 handler.post(new Runnable() {
@@ -725,7 +725,7 @@ final class QuickControlsView extends LinearLayout {
         }
         final String url = serverUrl;
         if (url == null || url.isEmpty()) {
-            toast("Adresse de l'imprimante non configurée.");
+            toast(I18n.t("Adresse de l'imprimante non configurée."));
             return;
         }
         final int target = control.pendingTarget;
@@ -745,29 +745,29 @@ final class QuickControlsView extends LinearLayout {
                 handler.post(new Runnable() {
                     @Override public void run() {
                         String message = target == 0
-                                ? "Éteindre le chauffage de "
+                                ? I18n.t("Éteindre le chauffage de ")
                                         + control.displayName() + " ?"
-                                : "Chauffer " + control.displayName()
-                                        + " à " + target + " °C ?";
+                                : I18n.t("Chauffer ") + control.displayName()
+                                        + I18n.t(" à ") + target + I18n.t(" °C ?");
                         String positive = target == 0
-                                ? "Oui, éteindre" : "Oui, chauffer";
+                                ? I18n.t("Oui, éteindre") : I18n.t("Oui, chauffer");
                         if (AceStateParser.isPrintActive(state)) {
-                            message = "⚠ Impression en cours"
+                            message = I18n.t("⚠ Impression en cours")
                                     + ("paused".equals(state)
-                                            ? " (en pause)" : "")
-                                    + " : changer une température peut "
-                                    + "perturber l'impression.\n\n" + message;
-                            positive = "Oui, malgré l'impression";
+                                            ? I18n.t(" (en pause)") : "")
+                                    + I18n.t(" : changer une température peut ")
+                                    + I18n.t("perturber l'impression.\n\n") + message;
+                            positive = I18n.t("Oui, malgré l'impression");
                         } else if (state.isEmpty()) {
-                            message = "⚠ État d'impression inconnu "
-                                    + "(imprimante injoignable ?).\n\n"
+                            message = I18n.t("⚠ État d'impression inconnu ")
+                                    + I18n.t("(imprimante injoignable ?).\n\n")
                                     + message;
                         }
                         try {
                             new AlertDialog.Builder(getContext())
-                                    .setTitle("Température")
+                                    .setTitle(I18n.t("Température"))
                                     .setMessage(message)
-                                    .setNegativeButton("Annuler", null)
+                                    .setNegativeButton(I18n.t("Annuler"), null)
                                     .setPositiveButton(positive,
                                             new DialogInterface.OnClickListener() {
                                                 @Override public void onClick(
@@ -779,7 +779,7 @@ final class QuickControlsView extends LinearLayout {
                                             })
                                     .show();
                         } catch (Exception e) {
-                            toast("Impossible d'afficher la confirmation.");
+                            toast(I18n.t("Impossible d'afficher la confirmation."));
                         }
                     }
                 });
@@ -800,16 +800,16 @@ final class QuickControlsView extends LinearLayout {
                     postGcode(script);
                     success = true;
                     message = target == 0
-                            ? "Chauffage de " + control.displayName()
-                                    + " éteint."
-                            : "Cible " + target + " °C envoyée pour "
+                            ? I18n.t("Chauffage de ") + control.displayName()
+                                    + I18n.t(" éteint.")
+                            : "Cible " + target + I18n.t(" °C envoyée pour ")
                                     + control.displayName() + ".";
                 } catch (HttpStatusException e) {
                     String detail = AceStateParser.errorMessage(e.body);
-                    message = "Température refusée (HTTP " + e.code + ")"
+                    message = I18n.t("Température refusée (HTTP ") + e.code + ")"
                             + (detail.isEmpty() ? "." : " — " + truncate(detail));
                 } catch (Exception e) {
-                    message = "Température : échec, imprimante injoignable.";
+                    message = I18n.t("Température : échec, imprimante injoignable.");
                 }
                 final boolean ok = success;
                 final String toastMessage = message;
@@ -868,16 +868,16 @@ final class QuickControlsView extends LinearLayout {
 
         if (discovery == null) {
             String message = serverUrl == null
-                    ? "Configure l'adresse de ton imprimante pour les "
-                            + "contrôles rapides."
-                    : "Recherche des objets commandables sur l'imprimante…";
+                    ? I18n.t("Configure l'adresse de ton imprimante pour les ")
+                            + I18n.t("contrôles rapides.")
+                    : I18n.t("Recherche des objets commandables sur l'imprimante…");
             lightPanelContent.addView(infoText(message));
             fanPanelContent.addView(infoText(message));
             return;
         }
         if (discovery.lights.isEmpty()) {
             lightPanelContent.addView(infoText(
-                    "Aucun éclairage commandable détecté sur cette "
+                    I18n.t("Aucun éclairage commandable détecté sur cette ")
                             + "imprimante."));
         } else {
             for (final QuickControlsLogic.Light light : discovery.lights) {
@@ -886,14 +886,14 @@ final class QuickControlsView extends LinearLayout {
         }
         if (discovery.fans.isEmpty()) {
             fanPanelContent.addView(infoText(
-                    "Aucun ventilateur commandable détecté sur cette "
+                    I18n.t("Aucun ventilateur commandable détecté sur cette ")
                             + "imprimante."));
         } else {
             for (final QuickControlsLogic.Fan fan : discovery.fans) {
                 fanPanelContent.addView(fanRow(fan));
             }
-            TextView hint = infoText("Glisse un curseur puis relâche "
-                    + "pour envoyer la vitesse.");
+            TextView hint = infoText(I18n.t("Glisse un curseur puis relâche ")
+                    + I18n.t("pour envoyer la vitesse."));
             hint.setPadding(0, dp(10), 0, 0);
             fanPanelContent.addView(hint);
         }

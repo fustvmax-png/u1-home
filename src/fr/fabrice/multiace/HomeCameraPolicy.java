@@ -251,7 +251,7 @@ final class HomeCameraPolicy {
             case WEBRTC_LIVE:
                 return "● WebRTC";
             case SNAPSHOT_FALLBACK:
-                return "Aperçu · WebRTC bientôt";
+                return I18n.t("Aperçu · WebRTC bientôt");
             case WEBRTC_LOADING:
                 return retryPending ? "WebRTC · reconnexion…" : "WebRTC…";
             case STOPPED:

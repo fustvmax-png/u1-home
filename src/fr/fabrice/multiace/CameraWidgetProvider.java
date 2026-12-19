@@ -98,7 +98,7 @@ public class CameraWidgetProvider extends AppWidgetProvider {
     private static final class Content {
         Bitmap bitmap;
         String status = "";
-        String tracking = "Suivi d'impression…";
+        String tracking = I18n.t("Suivi d'impression…");
         int percent = -1;
         String state = "";
         String pendingAction;
@@ -386,8 +386,8 @@ public class CameraWidgetProvider extends AppWidgetProvider {
         final String serverUrl = PrinterProfiles.activeUrl(context);
         if (serverUrl == null) {
             Content content = new Content();
-            content.tracking = "Aucune imprimante configurée";
-            content.status = "Ouvrez U1 Home pour configurer l'adresse";
+            content.tracking = I18n.t("Aucune imprimante configurée");
+            content.status = I18n.t("Ouvrez U1 Home pour configurer l'adresse");
             content.useFeedback = false;
             pushContent(context, appWidgetIds, content);
             return false;
@@ -467,10 +467,10 @@ public class CameraWidgetProvider extends AppWidgetProvider {
     /** Échec caméra explicite, jamais un fond sombre silencieux. */
     private String offlineImageText(boolean hasImage, long lastSuccess) {
         if (hasImage && lastSuccess > 0) {
-            return "Caméra hors ligne · dernière image de "
+            return I18n.t("Caméra hors ligne · dernière image de ")
                     + clockShort(lastSuccess);
         }
-        return "Caméra hors ligne · aucune image";
+        return I18n.t("Caméra hors ligne · aucune image");
     }
 
     private void saveTrackingCache(Context context, String serverUrl,
@@ -489,7 +489,7 @@ public class CameraWidgetProvider extends AppWidgetProvider {
     private Content cachedContent(Context context, String serverUrl) {
         Content content = new Content();
         if (serverUrl == null) {
-            content.tracking = "Aucune imprimante configurée";
+            content.tracking = I18n.t("Aucune imprimante configurée");
             return content;
         }
         SharedPreferences prefs = prefs(context);
@@ -498,16 +498,16 @@ public class CameraWidgetProvider extends AppWidgetProvider {
         if (mine) {
             content.bitmap = loadCachedBitmap(context, serverUrl);
             content.state = prefs.getString(PREF_TRACK_STATE, "");
-            content.tracking = prefs.getString(PREF_TRACK_TEXT, "Suivi d'impression…");
+            content.tracking = prefs.getString(PREF_TRACK_TEXT, I18n.t("Suivi d'impression…"));
             content.percent = prefs.getInt(PREF_TRACK_PERCENT, -1);
             long at = prefs.getLong(PREF_TRACK_AT, 0L);
             content.status = at > 0
-                    ? "Mis à jour à " + clock(at)
+                    ? I18n.t("Mis à jour à ") + clock(at)
                             + fileSuffix(prefs.getString(PREF_TRACK_FILE, ""))
                     : offlineImageText(content.bitmap != null,
                             prefs.getLong(PREF_LAST_SUCCESS, 0L));
         } else {
-            content.tracking = "Suivi d'impression…";
+            content.tracking = I18n.t("Suivi d'impression…");
             content.status = "Chargement…";
         }
         return content;
@@ -527,11 +527,11 @@ public class CameraWidgetProvider extends AppWidgetProvider {
     }
 
     private static String clock(long millis) {
-        return new SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(new Date(millis));
+        return new SimpleDateFormat("HH:mm:ss", I18n.locale()).format(new Date(millis));
     }
 
     private static String clockShort(long millis) {
-        return new SimpleDateFormat("HH:mm", Locale.FRANCE).format(new Date(millis));
+        return new SimpleDateFormat("HH:mm", I18n.locale()).format(new Date(millis));
     }
 
     // ------------------------------------------------------------- Boutons
@@ -553,7 +553,7 @@ public class CameraWidgetProvider extends AppWidgetProvider {
         try {
             String serverUrl = PrinterProfiles.activeUrl(context);
             if (serverUrl == null) {
-                setFeedback(context, "Aucune imprimante configurée");
+                setFeedback(context, I18n.t("Aucune imprimante configurée"));
                 pushCached(context, ids, null);
                 return;
             }
@@ -563,8 +563,8 @@ public class CameraWidgetProvider extends AppWidgetProvider {
                     : WidgetLogic.commandForState(status.state);
             if (action == null) {
                 setFeedback(context, status == null
-                        ? "Pause impossible · imprimante injoignable"
-                        : "Aucune impression en cours");
+                        ? I18n.t("Pause impossible · imprimante injoignable")
+                        : I18n.t("Aucune impression en cours"));
                 pushCached(context, ids, null);
                 return;
             }
@@ -618,7 +618,7 @@ public class CameraWidgetProvider extends AppWidgetProvider {
         try {
             String serverUrl = PrinterProfiles.activeUrl(context);
             if (serverUrl == null) {
-                setFeedback(context, "Aucune imprimante configurée");
+                setFeedback(context, I18n.t("Aucune imprimante configurée"));
                 pushCached(context, ids, null);
                 return;
             }
@@ -630,7 +630,7 @@ public class CameraWidgetProvider extends AppWidgetProvider {
                 pushCached(context, ids, null);
                 return;
             }
-            setFeedback(context, "Capture…");
+            setFeedback(context, I18n.t("Capture…"));
             pushCached(context, ids, null);
             long deadline = SystemClock.elapsedRealtime() + WidgetLogic.FETCH_BUDGET_MS;
             byte[] jpeg = fetchCameraBytes(serverUrl, deadline);

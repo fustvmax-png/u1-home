@@ -176,6 +176,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        I18n.init(this);
 
         // Migration douce : une adresse enregistrée par une version
         // précédente (même clé de préférence) est conservée telle quelle.
@@ -290,7 +291,7 @@ public class MainActivity extends Activity {
         refreshButton.setTextColor(COLOR_MUTED);
         refreshButton.setTextSize(22);
         refreshButton.setGravity(Gravity.CENTER);
-        refreshButton.setContentDescription("Recharger");
+        refreshButton.setContentDescription(I18n.t("Recharger"));
         refreshButton.setPadding(dp(14), dp(2), dp(2), dp(2));
         refreshButton.setClickable(true);
         refreshButton.setOnClickListener(new View.OnClickListener() {
@@ -329,7 +330,7 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) {
                 if (!TailscaleConnector.openTailscale(MainActivity.this)) {
                     Toast.makeText(MainActivity.this,
-                            "Impossible d'ouvrir Tailscale ni le Play Store.",
+                            I18n.t("Impossible d'ouvrir Tailscale ni le Play Store."),
                             Toast.LENGTH_LONG).show();
                 }
             }
@@ -467,6 +468,10 @@ public class MainActivity extends Activity {
             }
             @Override public void onOpenWebMultiAce() { goWebMultiAce(); }
             @Override public void onPrintStarted(String filename) { goHome(); }
+            @Override public void onDeclaredSaved(int head, String color,
+                                                  String material) {
+                saveDeclared(head, color, material);
+            }
         });
         makerView.setVisibility(View.GONE);
         content.addView(makerView, new FrameLayout.LayoutParams(
@@ -491,7 +496,7 @@ public class MainActivity extends Activity {
         cameraPhotoButton.setBackground(photoBg);
         cameraPhotoButton.setPadding(dp(18), dp(10), dp(18), dp(10));
         cameraPhotoButton.setContentDescription(
-                "Prendre une photo de la caméra");
+                I18n.t("Prendre une photo de la caméra"));
         cameraPhotoButton.setVisibility(View.GONE);
         cameraPhotoButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { takePhoto(); }
@@ -539,11 +544,11 @@ public class MainActivity extends Activity {
         nav.setBackgroundColor(COLOR_BAR);
         nav.setPadding(dp(4), dp(6), dp(4), dp(6));
         navItems.clear();
-        nav.addView(navItem(R.drawable.ic_nav_home, "Accueil", 0,
+        nav.addView(navItem(R.drawable.ic_nav_home, I18n.t("Accueil"), 0,
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { goHome(); }
                 }));
-        nav.addView(navItem(R.drawable.ic_nav_files, "Fichiers", 1,
+        nav.addView(navItem(R.drawable.ic_nav_files, I18n.t("Fichiers"), 1,
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { goFiles(); }
                 }));
@@ -555,11 +560,11 @@ public class MainActivity extends Activity {
         // la place de l'ancien onglet Caméra. La caméra reste
         // sur l'Accueil (WebRTC, plein écran et photo au toucher
         // de la carte) et via le widget.
-        nav.addView(navItem(R.drawable.ic_nav_slicer, "Trancher", 3,
+        nav.addView(navItem(R.drawable.ic_nav_slicer, I18n.t("Trancher"), 3,
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { goMakerWorld(); }
                 }));
-        nav.addView(navItem(R.drawable.ic_nav_more, "Plus", 4,
+        nav.addView(navItem(R.drawable.ic_nav_more, I18n.t("Plus"), 4,
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { showMoreMenu(); }
                 }));
@@ -633,7 +638,7 @@ public class MainActivity extends Activity {
         layout.setPadding(dp(32), dp(32), dp(32), dp(32));
 
         TextView heading = new TextView(this);
-        heading.setText("Impossible de joindre l'imprimante");
+        heading.setText(I18n.t("Impossible de joindre l'imprimante"));
         heading.setTextColor(COLOR_TEXT);
         heading.setTextSize(20);
         heading.setTypeface(Typeface.DEFAULT_BOLD);
@@ -648,7 +653,7 @@ public class MainActivity extends Activity {
         layout.addView(errorMessage);
 
         Button retry = new Button(this);
-        retry.setText("Réessayer");
+        retry.setText(I18n.t("Réessayer"));
         retry.setAllCaps(false);
         retry.setTextColor(Color.BLACK);
         retry.setBackgroundColor(COLOR_ACCENT);
@@ -662,7 +667,7 @@ public class MainActivity extends Activity {
         // Repli proposé uniquement si le flux caméra a échoué :
         // WebRTC -> MJPEG -> page du service caméra.
         cameraFallbackButton = new Button(this);
-        cameraFallbackButton.setText("Ouvrir le flux MJPEG");
+        cameraFallbackButton.setText(I18n.t("Ouvrir le flux MJPEG"));
         cameraFallbackButton.setAllCaps(false);
         cameraFallbackButton.setTextColor(COLOR_TEXT);
         cameraFallbackButton.setBackgroundColor(Color.TRANSPARENT);
@@ -676,7 +681,7 @@ public class MainActivity extends Activity {
         layout.addView(cameraFallbackButton, fallbackParams);
 
         Button settings = new Button(this);
-        settings.setText("Vérifier l'adresse du serveur");
+        settings.setText(I18n.t("Vérifier l'adresse du serveur"));
         settings.setAllCaps(false);
         settings.setTextColor(COLOR_TEXT);
         settings.setBackgroundColor(Color.TRANSPARENT);
@@ -695,9 +700,9 @@ public class MainActivity extends Activity {
         mainFrameFailed = true;
         progressBar.setVisibility(View.GONE);
         errorMessage.setText(
-                "Vérifie que le téléphone est sur le même réseau Wi-Fi que "
-                        + "l'imprimante (ou que Tailscale est connecté) et que "
-                        + "l'imprimante est allumée.\n\n"
+                I18n.t("Vérifie que le téléphone est sur le même réseau Wi-Fi que ")
+                        + I18n.t("l'imprimante (ou que Tailscale est connecté) et que ")
+                        + I18n.t("l'imprimante est allumée.\n\n")
                         + "Adresse : " + currentUrl
                         + (detail == null || detail.isEmpty() ? "" : "\n\n" + detail));
         boolean webrtcFailed = currentUrl != null
@@ -705,9 +710,9 @@ public class MainActivity extends Activity {
         boolean mjpegFailed = currentUrl != null
                 && currentUrl.equals(ServerConfig.cameraMjpegUrl(serverUrl));
         if (webrtcFailed) {
-            cameraFallbackButton.setText("Ouvrir le flux MJPEG");
+            cameraFallbackButton.setText(I18n.t("Ouvrir le flux MJPEG"));
         } else if (mjpegFailed) {
-            cameraFallbackButton.setText("Ouvrir la page caméra");
+            cameraFallbackButton.setText(I18n.t("Ouvrir la page caméra"));
         }
         cameraFallbackButton.setVisibility(
                 (webrtcFailed || mjpegFailed) ? View.VISIBLE : View.GONE);
@@ -1156,7 +1161,7 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView view, WebResourceRequest request,
                                         WebResourceError error) {
                 if (request.isForMainFrame()) {
-                    showError("Erreur réseau : " + error.getDescription());
+                    showError(I18n.t("Erreur réseau : ") + error.getDescription());
                 }
             }
 
@@ -1164,7 +1169,7 @@ public class MainActivity extends Activity {
             public void onReceivedHttpError(WebView view, WebResourceRequest request,
                                             WebResourceResponse response) {
                 if (request.isForMainFrame() && response.getStatusCode() >= 400) {
-                    showError("Le serveur a répondu avec le code "
+                    showError(I18n.t("Le serveur a répondu avec le code ")
                             + response.getStatusCode() + ".");
                 }
             }
@@ -1172,7 +1177,7 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
                 handler.cancel();
-                showError("Erreur de certificat SSL, connexion refusée par sécurité.");
+                showError(I18n.t("Erreur de certificat SSL, connexion refusée par sécurité."));
             }
         });
 
@@ -1212,7 +1217,7 @@ public class MainActivity extends Activity {
                 } catch (ActivityNotFoundException e) {
                     filePathCallback = null;
                     Toast.makeText(MainActivity.this,
-                            "Aucune application pour choisir un fichier.",
+                            I18n.t("Aucune application pour choisir un fichier."),
                             Toast.LENGTH_LONG).show();
                     return false;
                 }
@@ -1236,7 +1241,7 @@ public class MainActivity extends Activity {
                 }
                 if (url != null && url.startsWith("blob:")) {
                     Toast.makeText(MainActivity.this,
-                            "Ce téléchargement n'est pas pris en charge dans l'application.",
+                            I18n.t("Ce téléchargement n'est pas pris en charge dans l'application."),
                             Toast.LENGTH_LONG).show();
                     return;
                 }
@@ -1280,7 +1285,7 @@ public class MainActivity extends Activity {
             intent.addCategory(Intent.CATEGORY_BROWSABLE);
             startActivity(intent);
         } catch (ActivityNotFoundException e) {
-            Toast.makeText(this, "Aucune application pour ouvrir ce lien.",
+            Toast.makeText(this, I18n.t("Aucune application pour ouvrir ce lien."),
                     Toast.LENGTH_LONG).show();
         }
     }
@@ -1348,6 +1353,7 @@ public class MainActivity extends Activity {
             makerWorldMode = false;
             makerView.setServerUrl(serverUrl);
             makerView.setAceStateJson(lastAceStateJson);
+            passDeclaredToMaker();
             showTab(TAB_MAKER);
             makerView.start();
         }
@@ -1359,21 +1365,21 @@ public class MainActivity extends Activity {
         showTab(TAB_WEB);
         loadPage(url);
         Toast.makeText(this,
-                "Connecte-toi si le site le demande, choisis le profil de "
-                        + "l’auteur puis touche Télécharger : le fichier "
-                        + "arrivera dans U1 Home.",
+                I18n.t("Connecte-toi si le site le demande, choisis le profil de ")
+                        + I18n.t("l’auteur puis touche Télécharger : le fichier ")
+                        + I18n.t("arrivera dans U1 Home."),
                 Toast.LENGTH_LONG).show();
     }
 
     /** Menu Plus : Écran, Historique, photos, firmware, entretien… */
     private void showMoreMenu() {
-        final String[] items = {"Écran de l'imprimante",
-                "Historique", "MakerWorld → U1", "Photos et timelapses",
-                "Mises à jour firmware", "Entretien",
-                "Page web MultiACE", "Vérifier les mises à jour",
-                "Réglages"};
+        final String[] items = {I18n.t("Écran de l'imprimante"),
+                I18n.t("Historique"), "MakerWorld → U1", I18n.t("Photos et timelapses"),
+                I18n.t("Mises à jour firmware"), I18n.t("Entretien"),
+                "Page web MultiACE", I18n.t("Vérifier les mises à jour"),
+                I18n.t("Réglages")};
         new AlertDialog.Builder(this)
-                .setTitle("Plus")
+                .setTitle(I18n.t("Plus"))
                 .setItems(items, new android.content.DialogInterface.OnClickListener() {
                     @Override public void onClick(
                             android.content.DialogInterface dialog, int which) {
@@ -1598,6 +1604,7 @@ public class MainActivity extends Activity {
             maintenanceView.start();
         } else if (currentTab == TAB_MAKER) {
             makerView.setAceStateJson(lastAceStateJson);
+            passDeclaredToMaker();
             makerView.start();
         } else {
             reload();
@@ -1674,17 +1681,17 @@ public class MainActivity extends Activity {
                 tailscaleGate.hasAttempted());
         switch (decision) {
             case OTHER_VPN:
-                showTailscaleBanner("Un autre VPN est actif : Tailscale "
-                        + "ne peut pas se connecter automatiquement. "
-                        + "Coupe l'autre VPN ou ouvre Tailscale.",
-                        "Ouvrir Tailscale");
+                showTailscaleBanner(I18n.t("Un autre VPN est actif : Tailscale ")
+                        + I18n.t("ne peut pas se connecter automatiquement. ")
+                        + I18n.t("Coupe l'autre VPN ou ouvre Tailscale."),
+                        I18n.t("Ouvrir Tailscale"));
                 break;
             case NOT_INSTALLED:
-                showTailscaleBanner("Tailscale n'est pas installé sur ce "
-                        + "téléphone : l'adresse de l'imprimante est une "
+                showTailscaleBanner(I18n.t("Tailscale n'est pas installé sur ce ")
+                        + I18n.t("téléphone : l'adresse de l'imprimante est une ")
                         + "adresse Tailscale, installe l'application puis "
-                        + "connecte-toi à ton compte.",
-                        "Installer Tailscale");
+                        + I18n.t("connecte-toi à ton compte."),
+                        I18n.t("Installer Tailscale"));
                 break;
             case CONNECT:
                 if (!tailscaleGate.tryAcquire()) {
@@ -1693,7 +1700,7 @@ public class MainActivity extends Activity {
                 tailscaleConnecting = true;
                 tailscaleAutomationTried = false;
                 tailscaleAttemptStartedAt = System.currentTimeMillis();
-                showTailscaleBanner("Connexion Tailscale…", null);
+                showTailscaleBanner(I18n.t("Connexion Tailscale…"), null);
                 TailscaleConnector.sendConnectBroadcast(this);
                 scheduleTailscaleCheck(1000);
                 break;
@@ -1728,10 +1735,10 @@ public class MainActivity extends Activity {
             }
             if (elapsed >= 12000) {
                 tailscaleConnecting = false;
-                showTailscaleBanner("Tailscale ne s'est pas connecté. "
-                        + "Vérifie dans Tailscale que tu es connecté à ton "
-                        + "compte et que le VPN est autorisé, puis touche "
-                        + "↻ pour réessayer.", "Ouvrir Tailscale");
+                showTailscaleBanner(I18n.t("Tailscale ne s'est pas connecté. ")
+                        + I18n.t("Vérifie dans Tailscale que tu es connecté à ton ")
+                        + I18n.t("compte et que le VPN est autorisé, puis touche ")
+                        + I18n.t("↻ pour réessayer."), I18n.t("Ouvrir Tailscale"));
                 return;
             }
             scheduleTailscaleCheck(1000);
@@ -1741,7 +1748,7 @@ public class MainActivity extends Activity {
     private void onTailscaleConnected() {
         tailscaleConnecting = false;
         tailscaleHandler.removeCallbacks(tailscaleCheckRunnable);
-        showTailscaleBanner("Tailscale connecté.", null);
+        showTailscaleBanner(I18n.t("Tailscale connecté."), null);
         tailscaleHandler.postDelayed(new Runnable() {
             @Override public void run() {
                 if (!tailscaleConnecting) {
@@ -2156,7 +2163,7 @@ public class MainActivity extends Activity {
                 }
             }
             if (selected.isEmpty()) {
-                throw new IllegalStateException("aucun objet connu");
+                throw new IllegalStateException(I18n.t("aucun objet connu"));
             }
         } catch (Exception e) {
             selected.clear();
@@ -2195,7 +2202,7 @@ public class MainActivity extends Activity {
             connection.setRequestProperty("User-Agent", "U1Home-Android/7.9");
             int code = connection.getResponseCode();
             if (code < 200 || code >= 300) {
-                throw new IllegalStateException("HTTP " + code + " sur " + url);
+                throw new IllegalStateException("HTTP " + code + I18n.t(" sur ") + url);
             }
             InputStream input = connection.getInputStream();
             ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -2226,11 +2233,11 @@ public class MainActivity extends Activity {
     private void handleCommand(final String action) {
         if ("cancel".equals(action)) {
             new AlertDialog.Builder(this)
-                    .setTitle("Annuler l'impression ?")
-                    .setMessage("L'impression en cours sera définitivement "
-                            + "arrêtée. Cette action est irréversible.")
-                    .setNegativeButton("Non", null)
-                    .setPositiveButton("Oui, annuler",
+                    .setTitle(I18n.t("Annuler l'impression ?"))
+                    .setMessage(I18n.t("L'impression en cours sera définitivement ")
+                            + I18n.t("arrêtée. Cette action est irréversible."))
+                    .setNegativeButton(I18n.t("Non"), null)
+                    .setPositiveButton(I18n.t("Oui, annuler"),
                             new android.content.DialogInterface.OnClickListener() {
                                 @Override public void onClick(
                                         android.content.DialogInterface dialog, int which) {
@@ -2240,12 +2247,12 @@ public class MainActivity extends Activity {
                     .show();
         } else if ("emergency".equals(action)) {
             new AlertDialog.Builder(this)
-                    .setTitle("Arrêt d'urgence ?")
-                    .setMessage("L'imprimante s'arrêtera immédiatement "
-                            + "(moteurs et chauffages coupés). Elle devra "
-                            + "ensuite être redémarrée.")
-                    .setNegativeButton("Non", null)
-                    .setPositiveButton("Oui, arrêt d'urgence",
+                    .setTitle(I18n.t("Arrêt d'urgence ?"))
+                    .setMessage(I18n.t("L'imprimante s'arrêtera immédiatement ")
+                            + I18n.t("(moteurs et chauffages coupés). Elle devra ")
+                            + I18n.t("ensuite être redémarrée."))
+                    .setNegativeButton(I18n.t("Non"), null)
+                    .setPositiveButton(I18n.t("Oui, arrêt d'urgence"),
                             new android.content.DialogInterface.OnClickListener() {
                                 @Override public void onClick(
                                         android.content.DialogInterface dialog, int which) {
@@ -2288,6 +2295,18 @@ public class MainActivity extends Activity {
                 ToolheadFilamentLogic.encodeDeclared(colors, materials)).apply();
     }
 
+    private void passDeclaredToMaker() {
+        String[] colors = new String[4];
+        String[] materials = new String[4];
+        ToolheadFilamentLogic.decodeDeclared(
+                getSharedPreferences(ServerConfig.PREFS, MODE_PRIVATE)
+                        .getString(declaredPrefKey(), ""), colors, materials);
+        makerView.setDeclaredFilaments(colors, materials);
+        if (filesView != null) {
+            filesView.setDeclaredFilaments(colors, materials);
+        }
+    }
+
     /** Panneau d'une tête : couleur/matériau, charger, décharger, déclarer. */
     private void showToolheadPanel(final int head) {
         long now = System.currentTimeMillis();
@@ -2297,36 +2316,36 @@ public class MainActivity extends Activity {
         lastToolheadTapAt = now;
         PrinterStatus status = lastDashboardStatus;
         if (status == null || head >= status.toolheads.size()) {
-            Toast.makeText(this, "État des têtes pas encore lu, "
-                    + "réessaie dans quelques secondes.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, I18n.t("État des têtes pas encore lu, ")
+                    + I18n.t("réessaie dans quelques secondes."), Toast.LENGTH_LONG).show();
             return;
         }
         final PrinterStatus.Toolhead tool = status.toolheads.get(head);
         StringBuilder info = new StringBuilder();
-        info.append(tool.material.isEmpty() ? "Matériau inconnu" : tool.material);
+        info.append(tool.material.isEmpty() ? I18n.t("Matériau inconnu") : tool.material);
         if (!tool.color.isEmpty()) {
-            info.append(" · couleur ").append(tool.color);
+            info.append(I18n.t(" · couleur ")).append(tool.color);
         }
         info.append("\n").append(tool.aceFed
-                ? "Alimentée par un ACE."
+                ? I18n.t("Alimentée par un ACE.")
                 : tool.loadedKnown
-                ? (tool.loaded ? "Filament chargé (capteur)."
-                        : "Aucun filament détecté (capteur).")
-                : "État chargé/vide inconnu.");
+                ? (tool.loaded ? I18n.t("Filament chargé (capteur).")
+                        : I18n.t("Aucun filament détecté (capteur)."))
+                : I18n.t("État chargé/vide inconnu."));
         if ("declared".equals(tool.filamentSource)) {
-            info.append("\nCouleur/matériau déclarés dans l'application "
-                    + "(pas lus sur l'imprimante).");
+            info.append(I18n.t("\nCouleur/matériau déclarés dans l'application ")
+                    + I18n.t("(pas lus sur l'imprimante)."));
         }
         info.append("\nBuse : ").append(
                 PrinterStatus.formatTemperature(tool.temperature));
         if (tool.aceFed) {
             new AlertDialog.Builder(this)
-                    .setTitle("Tête T" + (head + 1))
-                    .setMessage(info + "\n\nChargement et déchargement de "
-                            + "cette tête se font dans l'onglet MultiACE, "
-                            + "pour ne pas casser le flux ACE.")
-                    .setNegativeButton("Fermer", null)
-                    .setPositiveButton("Ouvrir MultiACE",
+                    .setTitle(I18n.t("Tête T") + (head + 1))
+                    .setMessage(info + I18n.t("\n\nChargement et déchargement de ")
+                            + I18n.t("cette tête se font dans l'onglet MultiACE, ")
+                            + I18n.t("pour ne pas casser le flux ACE."))
+                    .setNegativeButton(I18n.t("Fermer"), null)
+                    .setPositiveButton(I18n.t("Ouvrir MultiACE"),
                             new android.content.DialogInterface.OnClickListener() {
                                 @Override public void onClick(
                                         android.content.DialogInterface d, int w) {
@@ -2335,11 +2354,11 @@ public class MainActivity extends Activity {
                             }).show();
             return;
         }
-        final String[] actions = {"↓ Charger un filament",
-                "↑ Décharger le filament",
-                "Déclarer couleur et matériau"};
+        final String[] actions = {I18n.t("↓ Charger un filament"),
+                I18n.t("↑ Décharger le filament"),
+                I18n.t("Déclarer couleur et matériau")};
         new AlertDialog.Builder(this)
-                .setTitle("Tête T" + (head + 1))
+                .setTitle(I18n.t("Tête T") + (head + 1))
                 .setMessage(info.toString())
                 .setItems(actions,
                         new android.content.DialogInterface.OnClickListener() {
@@ -2356,7 +2375,7 @@ public class MainActivity extends Activity {
                                 }
                             }
                         })
-                .setNegativeButton("Fermer", null)
+                .setNegativeButton(I18n.t("Fermer"), null)
                 .show();
     }
 
@@ -2367,7 +2386,7 @@ public class MainActivity extends Activity {
                     + ToolheadFilamentLogic.MATERIAL_TEMPS[i] + " °C)";
         }
         new AlertDialog.Builder(this)
-                .setTitle("Matériau de la bobine T" + (head + 1))
+                .setTitle(I18n.t("Matériau de la bobine T") + (head + 1))
                 .setItems(items,
                         new android.content.DialogInterface.OnClickListener() {
                             @Override public void onClick(
@@ -2376,15 +2395,15 @@ public class MainActivity extends Activity {
                                         ToolheadFilamentLogic.MATERIALS[which]);
                             }
                         })
-                .setNegativeButton("Annuler", null)
+                .setNegativeButton(I18n.t("Annuler"), null)
                 .show();
     }
 
     private void chooseColor(final int head, final int action,
                              final String material) {
         new AlertDialog.Builder(this)
-                .setTitle("Couleur de la bobine")
-                .setItems(ToolheadFilamentLogic.COLOR_NAMES,
+                .setTitle(I18n.t("Couleur de la bobine"))
+                .setItems(I18n.tArray(ToolheadFilamentLogic.COLOR_NAMES),
                         new android.content.DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     android.content.DialogInterface d, int which) {
@@ -2397,24 +2416,24 @@ public class MainActivity extends Activity {
                                 }
                             }
                         })
-                .setNegativeButton("Annuler", null)
+                .setNegativeButton(I18n.t("Annuler"), null)
                 .show();
     }
 
     private void confirmToolheadLoad(final int head, final String material,
                                      final String color) {
         new AlertDialog.Builder(this)
-                .setTitle("Charger T" + (head + 1) + " ?")
-                .setMessage("Bobine " + material + " " + color + ".\n\n"
-                        + "Avant de valider : coupe le bout du filament en "
-                        + "biseau (45°) et pousse-le dans l'entrée du "
-                        + "chargeur n°" + (head + 1) + " jusqu'à sentir "
-                        + "l'entraînement.\n\nL'imprimante va chauffer la "
+                .setTitle(I18n.t("Charger T") + (head + 1) + " ?")
+                .setMessage(I18n.t("Bobine ") + material + " " + color + ".\n\n"
+                        + I18n.t("Avant de valider : coupe le bout du filament en ")
+                        + I18n.t("biseau (45°) et pousse-le dans l'entrée du ")
+                        + "chargeur n°" + (head + 1) + I18n.t(" jusqu'à sentir ")
+                        + I18n.t("l'entraînement.\n\nL'imprimante va chauffer la ")
                         + "buse (~" + ToolheadFilamentLogic.materialTemp(material)
-                        + " °C), alimenter puis purger un peu de filament. "
-                        + "La première fois, surveille la tête.")
-                .setNegativeButton("Annuler", null)
-                .setPositiveButton("Oui, charger",
+                        + I18n.t(" °C), alimenter puis purger un peu de filament. ")
+                        + I18n.t("La première fois, surveille la tête."))
+                .setNegativeButton(I18n.t("Annuler"), null)
+                .setPositiveButton(I18n.t("Oui, charger"),
                         new android.content.DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     android.content.DialogInterface d, int w) {
@@ -2427,13 +2446,13 @@ public class MainActivity extends Activity {
 
     private void confirmToolheadUnload(final int head) {
         new AlertDialog.Builder(this)
-                .setTitle("Décharger T" + (head + 1) + " ?")
-                .setMessage("L'imprimante va chauffer la buse puis "
-                        + "rétracter le filament vers le chargeur. "
-                        + "Enroule ensuite la bobine à la main pour "
-                        + "rentrer le filament restant.")
-                .setNegativeButton("Annuler", null)
-                .setPositiveButton("Oui, décharger",
+                .setTitle(I18n.t("Décharger T") + (head + 1) + " ?")
+                .setMessage(I18n.t("L'imprimante va chauffer la buse puis ")
+                        + I18n.t("rétracter le filament vers le chargeur. ")
+                        + I18n.t("Enroule ensuite la bobine à la main pour ")
+                        + I18n.t("rentrer le filament restant."))
+                .setNegativeButton(I18n.t("Annuler"), null)
+                .setPositiveButton(I18n.t("Oui, décharger"),
                         new android.content.DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     android.content.DialogInterface d, int w) {
@@ -2463,7 +2482,7 @@ public class MainActivity extends Activity {
         }
         toolheadCommandInFlight = true;
         final String url = serverUrl;
-        Toast.makeText(this, "T" + (head + 1) + " : vérification…",
+        Toast.makeText(this, "T" + (head + 1) + I18n.t(" : vérification…"),
                 Toast.LENGTH_SHORT).show();
         new Thread(new Runnable() {
             @Override public void run() {
@@ -2498,12 +2517,12 @@ public class MainActivity extends Activity {
                             && (official || aceFed
                             || "printing".equals(fresh.state)
                             || "paused".equals(fresh.state))) {
-                        outcome = "T" + (head + 1) + " : couleur/matériau "
-                                + "enregistrés dans l'application seulement "
-                                + "(imprimante non modifiée : "
-                                + (official ? "bobine RFID reconnue"
-                                        : aceFed ? "tête alimentée par un ACE"
-                                        : "impression en cours") + ").";
+                        outcome = "T" + (head + 1) + I18n.t(" : couleur/matériau ")
+                                + I18n.t("enregistrés dans l'application seulement ")
+                                + I18n.t("(imprimante non modifiée : ")
+                                + (official ? I18n.t("bobine RFID reconnue")
+                                        : aceFed ? I18n.t("tête alimentée par un ACE")
+                                        : I18n.t("impression en cours")) + ").";
                     } else {
                         String script;
                         if (action == ToolheadFilamentLogic.ACTION_LOAD) {
@@ -2518,21 +2537,21 @@ public class MainActivity extends Activity {
                         postGcodeScript(url, script, 180000);
                         if (action == ToolheadFilamentLogic.ACTION_LOAD) {
                             saveDeclared(head, color, material);
-                            outcome = "T" + (head + 1) + " : chargement terminé. "
-                                    + "Vérifie que le filament sort bien "
+                            outcome = "T" + (head + 1) + I18n.t(" : chargement terminé. ")
+                                    + I18n.t("Vérifie que le filament sort bien ")
                                     + "purge faite.";
                         } else if (action == ToolheadFilamentLogic.ACTION_UNLOAD) {
-                            outcome = "T" + (head + 1) + " : déchargement "
-                                    + "terminé, enroule la bobine.";
+                            outcome = "T" + (head + 1) + I18n.t(" : déchargement ")
+                                    + I18n.t("terminé, enroule la bobine.");
                         } else {
-                            outcome = "T" + (head + 1) + " : couleur et matériau "
-                                    + "enregistrés sur l'imprimante.";
+                            outcome = "T" + (head + 1) + I18n.t(" : couleur et matériau ")
+                                    + I18n.t("enregistrés sur l'imprimante.");
                         }
                     }
                 } catch (Exception e) {
-                    outcome = "T" + (head + 1) + " : échec ou délai dépassé. "
-                            + "Vérifie l'état de la tête avant de réessayer "
-                            + "(ne relance pas un chargement à l'aveugle).";
+                    outcome = "T" + (head + 1) + I18n.t(" : échec ou délai dépassé. ")
+                            + I18n.t("Vérifie l'état de la tête avant de réessayer ")
+                            + I18n.t("(ne relance pas un chargement à l'aveugle).");
                 }
                 final String message = outcome;
                 runOnUiThread(new Runnable() {
@@ -2612,13 +2631,13 @@ public class MainActivity extends Activity {
                             dashboardView.setCommandInFlight(false);
                         }
                         String label = "pause".equals(action) ? "Pause"
-                                : "resume".equals(action) ? "Reprise"
-                                : "cancel".equals(action) ? "Annulation"
-                                : "Arrêt d'urgence";
+                                : "resume".equals(action) ? I18n.t("Reprise")
+                                : "cancel".equals(action) ? I18n.t("Annulation")
+                                : I18n.t("Arrêt d'urgence");
                         Toast.makeText(MainActivity.this,
-                                ok ? label + " : commande envoyée."
-                                        : label + " : échec, imprimante injoignable "
-                                        + "ou commande refusée.",
+                                ok ? label + I18n.t(" : commande envoyée.")
+                                        : label + I18n.t(" : échec, imprimante injoignable ")
+                                        + I18n.t("ou commande refusée."),
                                 Toast.LENGTH_LONG).show();
                         interruptDashboardThreads();
                     }
@@ -2648,10 +2667,10 @@ public class MainActivity extends Activity {
         layout.addView(title);
 
         TextView intro = new TextView(this);
-        intro.setText("Application non officielle, non affiliée à Snapmaker.\n\nBienvenue ! Indique l'adresse de ta Snapmaker U1 pour "
-                + "la contrôler depuis U1 Home.\n\n"
-                + "Tu la trouves sur l'écran de l'imprimante (réglages réseau) "
-                + "ou dans l'application Tailscale si tu l'utilises à distance.");
+        intro.setText(I18n.t("Application non officielle, non affiliée à Snapmaker.\n\nBienvenue ! Indique l'adresse de ta Snapmaker U1 pour ")
+                + I18n.t("la contrôler depuis U1 Home.\n\n")
+                + I18n.t("Tu la trouves sur l'écran de l'imprimante (réglages réseau) ")
+                + I18n.t("ou dans l'application Tailscale si tu l'utilises à distance."));
         intro.setTextColor(COLOR_MUTED);
         intro.setTextSize(15);
         intro.setPadding(0, dp(16), 0, dp(24));
@@ -2661,12 +2680,12 @@ public class MainActivity extends Activity {
 
         TextView examples = new TextView(this);
         examples.setText("Exemples :\n"
-                + "• Même Wi-Fi à la maison : 192.168.1.50\n"
-                + "• À distance via Tailscale : 100.64.0.10\n"
-                + "• Nom d'hôte : snapmaker.local\n\n"
-                + "Le téléphone doit être sur le même réseau Wi-Fi que "
-                + "l'imprimante, ou connecté à Tailscale, et l'imprimante "
-                + "doit être allumée.");
+                + I18n.t("• Même Wi-Fi à la maison : 192.168.1.50\n")
+                + I18n.t("• À distance via Tailscale : 100.64.0.10\n")
+                + I18n.t("• Nom d'hôte : snapmaker.local\n\n")
+                + I18n.t("Le téléphone doit être sur le même réseau Wi-Fi que ")
+                + I18n.t("l'imprimante, ou connecté à Tailscale, et l'imprimante ")
+                + I18n.t("doit être allumée."));
         examples.setTextColor(COLOR_MUTED);
         examples.setTextSize(13);
         examples.setPadding(0, dp(20), 0, 0);
@@ -2689,6 +2708,16 @@ public class MainActivity extends Activity {
         return scroll;
     }
 
+    private static String languageModeLabel(String mode) {
+        if (I18n.MODE_FR.equals(mode)) {
+            return "Français";
+        }
+        if (I18n.MODE_EN.equals(mode)) {
+            return "English";
+        }
+        return "Auto";
+    }
+
     /** Réglages : changer l'adresse à tout moment, avec test. */
     private void showSettings() {
         ScrollView settingsScroll = new ScrollView(this);
@@ -2697,10 +2726,67 @@ public class MainActivity extends Activity {
         layout.setPadding(dp(20), dp(8), dp(20), dp(4));
         settingsScroll.addView(layout);
 
+        // Langue (v10.2) : Auto / Français / English.
+        final Button languageButton = new Button(this);
+        languageButton.setAllCaps(false);
+        languageButton.setTextColor(COLOR_TEXT);
+        languageButton.setBackgroundColor(Color.TRANSPARENT);
+        languageButton.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        languageButton.setText(I18n.t("Langue / Language : ")
+                + languageModeLabel(I18n.mode()));
+        languageButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                final String[] modes = {
+                        I18n.MODE_AUTO, I18n.MODE_FR, I18n.MODE_EN};
+                CharSequence[] labels = {
+                        "Auto", "Français", "English"};
+                int current = 0;
+                for (int i = 0; i < modes.length; i++) {
+                    if (modes[i].equals(I18n.mode())) {
+                        current = i;
+                    }
+                }
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Langue / Language")
+                        .setSingleChoiceItems(labels, current,
+                                new android.content.DialogInterface
+                                        .OnClickListener() {
+                                    @Override public void onClick(
+                                            android.content.DialogInterface d,
+                                            int which) {
+                                        d.dismiss();
+                                        if (!modes[which].equals(
+                                                I18n.mode())) {
+                                            I18n.setMode(MainActivity.this,
+                                                    modes[which]);
+                                            CameraWidgetProvider
+                                                    .requestUpdate(
+                                                            MainActivity.this);
+                                            PrintWidgetProvider
+                                                    .requestUpdate(
+                                                            MainActivity.this);
+                                            recreate();
+                                        }
+                                    }
+                                })
+                        .setNegativeButton(I18n.t("Annuler"), null)
+                        .show();
+            }
+        });
+        layout.addView(languageButton);
+        TextView languageHint = new TextView(this);
+        languageHint.setText(I18n.t("Auto suit la langue du téléphone. ")
+                + I18n.t("Le changement s'applique tout de suite, ")
+                + I18n.t("widgets et notifications compris."));
+        languageHint.setTextColor(COLOR_MUTED);
+        languageHint.setTextSize(12);
+        languageHint.setPadding(0, dp(4), 0, dp(16));
+        layout.addView(languageHint);
+
         // Connexion Tailscale automatique (v4.1).
         final android.widget.Switch tailscaleSwitch =
                 new android.widget.Switch(this);
-        tailscaleSwitch.setText("Connexion Tailscale automatique");
+        tailscaleSwitch.setText(I18n.t("Connexion Tailscale automatique"));
         tailscaleSwitch.setTextColor(COLOR_TEXT);
         tailscaleSwitch.setTextSize(15);
         tailscaleSwitch.setChecked(
@@ -2722,16 +2808,16 @@ public class MainActivity extends Activity {
                 });
         layout.addView(tailscaleSwitch);
         TextView tailscaleHint = new TextView(this);
-        tailscaleHint.setText("Si l'imprimante active a une adresse "
-                + "Tailscale (100.x ou …ts.net) et que le VPN est coupé, "
-                + "l'application demande à Tailscale de se connecter à "
-                + "l'ouverture, sans ouvrir l'application Tailscale. "
-                + "Il faut Tailscale installé, connecté à ton compte et "
-                + "autorisé comme VPN au moins une fois. Pour une "
-                + "connexion permanente dès le démarrage du téléphone : "
-                + "Paramètres Android → VPN → Tailscale → VPN toujours "
-                + "actif. Les widgets et les notifications ne lancent "
-                + "pas le VPN depuis l'arrière-plan.");
+        tailscaleHint.setText(I18n.t("Si l'imprimante active a une adresse ")
+                + I18n.t("Tailscale (100.x ou …ts.net) et que le VPN est coupé, ")
+                + I18n.t("l'application demande à Tailscale de se connecter à ")
+                + I18n.t("l'ouverture, sans ouvrir l'application Tailscale. ")
+                + I18n.t("Il faut Tailscale installé, connecté à ton compte et ")
+                + I18n.t("autorisé comme VPN au moins une fois. Pour une ")
+                + I18n.t("connexion permanente dès le démarrage du téléphone : ")
+                + I18n.t("Paramètres Android → VPN → Tailscale → VPN toujours ")
+                + I18n.t("actif. Les widgets et les notifications ne lancent ")
+                + I18n.t("pas le VPN depuis l'arrière-plan."));
         tailscaleHint.setTextColor(COLOR_MUTED);
         tailscaleHint.setTextSize(12);
         tailscaleHint.setPadding(0, dp(4), 0, dp(16));
@@ -2739,7 +2825,7 @@ public class MainActivity extends Activity {
 
         // Notifications d'impression (surveillance arrière-plan).
         final android.widget.Switch notifSwitch = new android.widget.Switch(this);
-        notifSwitch.setText("Notifications d'impression");
+        notifSwitch.setText(I18n.t("Notifications d'impression"));
         notifSwitch.setTextColor(COLOR_TEXT);
         notifSwitch.setTextSize(15);
         notifSwitch.setChecked(PrintMonitorService.isEnabled(this));
@@ -2752,10 +2838,10 @@ public class MainActivity extends Activity {
                 });
         layout.addView(notifSwitch);
         TextView notifHint = new TextView(this);
-        notifHint.setText("Prévenir quand l'impression se termine, se met "
-                + "en pause ou tombe en erreur, même application fermée. "
-                + "Une notification discrète reste affichée pendant la "
-                + "surveillance ; Tailscale doit rester connecté.");
+        notifHint.setText(I18n.t("Prévenir quand l'impression se termine, se met ")
+                + I18n.t("en pause ou tombe en erreur, même application fermée. ")
+                + I18n.t("Une notification discrète reste affichée pendant la ")
+                + I18n.t("surveillance ; Tailscale doit rester connecté."));
         notifHint.setTextColor(COLOR_MUTED);
         notifHint.setTextSize(12);
         notifHint.setPadding(0, dp(4), 0, dp(16));
@@ -2764,7 +2850,7 @@ public class MainActivity extends Activity {
         // Lumière de chambre au lancement (v9.7), activée par défaut.
         final android.widget.Switch printLightSwitch =
                 new android.widget.Switch(this);
-        printLightSwitch.setText("Allumer la lumière à l’impression");
+        printLightSwitch.setText(I18n.t("Allumer la lumière à l’impression"));
         printLightSwitch.setTextColor(COLOR_TEXT);
         printLightSwitch.setTextSize(15);
         printLightSwitch.setChecked(PrintLight.isEnabled(this));
@@ -2774,22 +2860,22 @@ public class MainActivity extends Activity {
                             android.widget.CompoundButton button, boolean checked) {
                         PrintLight.setEnabled(MainActivity.this, checked);
                         Toast.makeText(MainActivity.this, checked
-                                        ? "Lumière allumée au lancement "
-                                                + "des impressions."
-                                        : "Lumière inchangée au lancement "
-                                                + "des impressions.",
+                                        ? I18n.t("Lumière allumée au lancement ")
+                                                + I18n.t("des impressions.")
+                                        : I18n.t("Lumière inchangée au lancement ")
+                                                + I18n.t("des impressions."),
                                 Toast.LENGTH_LONG).show();
                     }
                 });
         layout.addView(printLightSwitch);
         TextView printLightHint = new TextView(this);
-        printLightHint.setText("Allume la lumière de la chambre juste "
-                + "avant de lancer une impression depuis l’application "
-                + "(Fichiers ou MakerWorld), pour bien voir la première "
-                + "couche et la caméra. La lumière est détectée "
-                + "automatiquement sur l’imprimante ; si elle ne répond "
-                + "pas, l’impression démarre quand même. Ne concerne "
-                + "pas les lancements depuis l’écran de l’imprimante.");
+        printLightHint.setText(I18n.t("Allume la lumière de la chambre juste ")
+                + I18n.t("avant de lancer une impression depuis l’application ")
+                + I18n.t("(Fichiers ou MakerWorld), pour bien voir la première ")
+                + I18n.t("couche et la caméra. La lumière est détectée ")
+                + I18n.t("automatiquement sur l’imprimante ; si elle ne répond ")
+                + I18n.t("pas, l’impression démarre quand même. Ne concerne ")
+                + I18n.t("pas les lancements depuis l’écran de l’imprimante."));
         printLightHint.setTextColor(COLOR_MUTED);
         printLightHint.setTextSize(12);
         printLightHint.setPadding(0, dp(4), 0, dp(16));
@@ -2798,7 +2884,7 @@ public class MainActivity extends Activity {
         // Timelapse automatique (v5.0), désactivé par défaut.
         final android.widget.Switch timelapseSwitch =
                 new android.widget.Switch(this);
-        timelapseSwitch.setText("Timelapse automatique");
+        timelapseSwitch.setText(I18n.t("Timelapse automatique"));
         timelapseSwitch.setTextColor(COLOR_TEXT);
         timelapseSwitch.setTextSize(15);
         timelapseSwitch.setChecked(TimelapseManager.isEnabled(this));
@@ -2813,9 +2899,9 @@ public class MainActivity extends Activity {
                                     MainActivity.this);
                         }
                         Toast.makeText(MainActivity.this, checked
-                                        ? "Timelapse activé : capture pendant "
-                                                + "les impressions."
-                                        : "Timelapse désactivé.",
+                                        ? I18n.t("Timelapse activé : capture pendant ")
+                                                + I18n.t("les impressions.")
+                                        : I18n.t("Timelapse désactivé."),
                                 Toast.LENGTH_LONG).show();
                     }
                 });
@@ -2824,13 +2910,13 @@ public class MainActivity extends Activity {
         timelapseInterval.setAllCaps(false);
         timelapseInterval.setTextColor(COLOR_TEXT);
         timelapseInterval.setBackgroundColor(Color.TRANSPARENT);
-        timelapseInterval.setText("Intervalle de capture : toutes les "
+        timelapseInterval.setText(I18n.t("Intervalle de capture : toutes les ")
                 + TimelapsePolicy.intervalLabel(
                         TimelapseManager.intervalSeconds(this)));
         timelapseInterval.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 new AlertDialog.Builder(MainActivity.this)
-                        .setTitle("Intervalle de capture")
+                        .setTitle(I18n.t("Intervalle de capture"))
                         .setSingleChoiceItems(
                                 TimelapseManager.intervalLabels(),
                                 TimelapseManager.intervalChoiceIndex(
@@ -2846,8 +2932,8 @@ public class MainActivity extends Activity {
                                                 TimelapsePolicy
                                                         .INTERVAL_CHOICES_SECONDS[which]);
                                         timelapseInterval.setText(
-                                                "Intervalle de capture : "
-                                                        + "toutes les "
+                                                I18n.t("Intervalle de capture : ")
+                                                        + I18n.t("toutes les ")
                                                         + TimelapsePolicy
                                                                 .intervalLabel(
                                                                         TimelapseManager
@@ -2856,20 +2942,20 @@ public class MainActivity extends Activity {
                                         d.dismiss();
                                     }
                                 })
-                        .setNegativeButton("Annuler", null)
+                        .setNegativeButton(I18n.t("Annuler"), null)
                         .show();
             }
         });
         layout.addView(timelapseInterval);
         TextView timelapseHint = new TextView(this);
-        timelapseHint.setText("Pendant une impression, une image de la "
-                + "caméra est capturée à l'intervalle choisi, puis la "
-                + "vidéo MP4 est assemblée à la fin et copiée dans la "
-                + "galerie (Movies/U1 Home). Le téléphone doit "
-                + "rester joignable à l'imprimante (même Wi-Fi ou "
-                + "Tailscale) ; la surveillance discrète reste affichée "
-                + "et Android peut la limiter à environ 6 h par jour. "
-                + "Plus → Photos et timelapses pour lire, partager, "
+        timelapseHint.setText(I18n.t("Pendant une impression, une image de la ")
+                + I18n.t("caméra est capturée à l'intervalle choisi, puis la ")
+                + I18n.t("vidéo MP4 est assemblée à la fin et copiée dans la ")
+                + I18n.t("galerie (Movies/U1 Home). Le téléphone doit ")
+                + I18n.t("rester joignable à l'imprimante (même Wi-Fi ou ")
+                + I18n.t("Tailscale) ; la surveillance discrète reste affichée ")
+                + I18n.t("et Android peut la limiter à environ 6 h par jour. ")
+                + I18n.t("Plus → Photos et timelapses pour lire, partager, ")
                 + "supprimer.");
         timelapseHint.setTextColor(COLOR_MUTED);
         timelapseHint.setTextSize(12);
@@ -2879,7 +2965,7 @@ public class MainActivity extends Activity {
         // Alertes firmware paxx12 (v5.0), activées par défaut.
         final android.widget.Switch firmwareSwitch =
                 new android.widget.Switch(this);
-        firmwareSwitch.setText("Alertes firmware paxx12");
+        firmwareSwitch.setText(I18n.t("Alertes firmware paxx12"));
         firmwareSwitch.setTextColor(COLOR_TEXT);
         firmwareSwitch.setTextSize(15);
         firmwareSwitch.setChecked(FirmwareUpdateManager.isEnabled(this));
@@ -2897,22 +2983,22 @@ public class MainActivity extends Activity {
                                     MainActivity.this, false, null);
                         }
                         Toast.makeText(MainActivity.this, checked
-                                        ? "Alertes firmware activées."
-                                        : "Alertes firmware désactivées.",
+                                        ? I18n.t("Alertes firmware activées.")
+                                        : I18n.t("Alertes firmware désactivées."),
                                 Toast.LENGTH_LONG).show();
                     }
                 });
         layout.addView(firmwareSwitch);
         TextView firmwareHint = new TextView(this);
-        firmwareHint.setText("Notification quand une nouvelle release "
-                + "du firmware étendu paxx12 paraît sur GitHub, "
-                + "y compris chaque changement du build de "
-                + "développement rolling/develop. Vérification à "
-                + "l'ouverture et environ toutes les 12 h ; la "
-                + "première vérification initialise l'état sans "
-                + "notifier les versions existantes. Rien n'est "
-                + "installé automatiquement. Détail : Plus → "
-                + "Mises à jour firmware.");
+        firmwareHint.setText(I18n.t("Notification quand une nouvelle release ")
+                + I18n.t("du firmware étendu paxx12 paraît sur GitHub, ")
+                + I18n.t("y compris chaque changement du build de ")
+                + I18n.t("développement rolling/develop. Vérification à ")
+                + I18n.t("l'ouverture et environ toutes les 12 h ; la ")
+                + I18n.t("première vérification initialise l'état sans ")
+                + I18n.t("notifier les versions existantes. Rien n'est ")
+                + I18n.t("installé automatiquement. Détail : Plus → ")
+                + I18n.t("Mises à jour firmware."));
         firmwareHint.setTextColor(COLOR_MUTED);
         firmwareHint.setTextSize(12);
         firmwareHint.setPadding(0, dp(4), 0, dp(16));
@@ -2922,14 +3008,14 @@ public class MainActivity extends Activity {
         // Widgets : temps réel écran allumé (v7.3, défaut activé)
         // + actualisation automatique arrière-plan (v7.2).
         TextView widgetTitle = new TextView(this);
-        widgetTitle.setText("Widgets d'écran d'accueil");
+        widgetTitle.setText(I18n.t("Widgets d'écran d'accueil"));
         widgetTitle.setTextColor(COLOR_TEXT);
         widgetTitle.setTextSize(15);
         widgetTitle.setTypeface(Typeface.DEFAULT_BOLD);
         layout.addView(widgetTitle);
         final android.widget.Switch realtimeSwitch =
                 new android.widget.Switch(this);
-        realtimeSwitch.setText("Temps réel écran allumé");
+        realtimeSwitch.setText(I18n.t("Temps réel écran allumé"));
         realtimeSwitch.setTextColor(COLOR_TEXT);
         realtimeSwitch.setTextSize(15);
         realtimeSwitch.setChecked(
@@ -2942,12 +3028,12 @@ public class MainActivity extends Activity {
                                 MainActivity.this, checked);
                         WidgetRealtimeService.refresh(MainActivity.this);
                         Toast.makeText(MainActivity.this, checked
-                                        ? "Temps réel widget activé : image "
-                                                + "renouvelée toutes les "
-                                                + "quelques secondes écran "
-                                                + "allumé."
-                                        : "Temps réel widget désactivé : "
-                                                + "retour à 1 minute.",
+                                        ? I18n.t("Temps réel widget activé : image ")
+                                                + I18n.t("renouvelée toutes les ")
+                                                + I18n.t("quelques secondes écran ")
+                                                + I18n.t("allumé.")
+                                        : I18n.t("Temps réel widget désactivé : ")
+                                                + I18n.t("retour à 1 minute."),
                                 Toast.LENGTH_LONG).show();
                     }
                 });
@@ -2956,22 +3042,22 @@ public class MainActivity extends Activity {
         realtimeCadence.setAllCaps(false);
         realtimeCadence.setTextColor(COLOR_TEXT);
         realtimeCadence.setBackgroundColor(Color.TRANSPARENT);
-        realtimeCadence.setText("Temps réel : image toutes les "
+        realtimeCadence.setText(I18n.t("Temps réel : image toutes les ")
                 + WidgetLogic.realtimeCadenceLabel(
                         WidgetRefreshScheduler.realtimeCadenceMs(this)));
         realtimeCadence.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                String[] labels = {"Toutes les 3 secondes (le plus fluide)",
-                        "Toutes les 4 secondes (recommandé)",
-                        "Toutes les 5 secondes",
-                        "Toutes les 1 minute (batterie)"};
+                String[] labels = {I18n.t("Toutes les 3 secondes (le plus fluide)"),
+                        I18n.t("Toutes les 4 secondes (recommandé)"),
+                        I18n.t("Toutes les 5 secondes"),
+                        I18n.t("Toutes les 1 minute (batterie)")};
                 long current = WidgetRefreshScheduler
                         .realtimeCadenceMs(MainActivity.this);
                 int index = current == 3_000L ? 0
                         : current == 5_000L ? 2
                         : current == 60_000L ? 3 : 1;
                 new AlertDialog.Builder(MainActivity.this)
-                        .setTitle("Temps réel du widget caméra")
+                        .setTitle(I18n.t("Temps réel du widget caméra"))
                         .setSingleChoiceItems(labels, index,
                                 new android.content.DialogInterface
                                         .OnClickListener() {
@@ -2987,29 +3073,29 @@ public class MainActivity extends Activity {
                                         WidgetRealtimeService.refresh(
                                                 MainActivity.this);
                                         realtimeCadence.setText(
-                                                "Temps réel : image toutes les "
+                                                I18n.t("Temps réel : image toutes les ")
                                                         + WidgetLogic
                                                                 .realtimeCadenceLabel(cadence));
                                         d.dismiss();
                                     }
                                 })
-                        .setNegativeButton("Annuler", null)
+                        .setNegativeButton(I18n.t("Annuler"), null)
                         .show();
             }
         });
         layout.addView(realtimeCadence);
         TextView realtimeHint = new TextView(this);
-        realtimeHint.setText("Écran allumé, l'image du widget caméra "
-                + "et le suivi se renouvellent toutes les quelques "
-                + "secondes : on voit l'impression bouger. Un widget "
-                + "Android ne peut pas afficher de vidéo continue ; "
-                + "le vrai direct fluide reste au toucher sur "
-                + "l'image. Écran éteint, retour automatique à "
-                + "1 minute. Coût : une petite image par cycle, "
-                + "seulement écran allumé (données et batterie). "
-                + "Une notification discrète indique le service, "
-                + "comme Android l'exige. Agrandis le widget en "
-                + "hauteur (4×3) pour une image plus grande.");
+        realtimeHint.setText(I18n.t("Écran allumé, l'image du widget caméra ")
+                + I18n.t("et le suivi se renouvellent toutes les quelques ")
+                + I18n.t("secondes : on voit l'impression bouger. Un widget ")
+                + I18n.t("Android ne peut pas afficher de vidéo continue ; ")
+                + I18n.t("le vrai direct fluide reste au toucher sur ")
+                + I18n.t("l'image. Écran éteint, retour automatique à ")
+                + I18n.t("1 minute. Coût : une petite image par cycle, ")
+                + I18n.t("seulement écran allumé (données et batterie). ")
+                + I18n.t("Une notification discrète indique le service, ")
+                + I18n.t("comme Android l'exige. Agrandis le widget en ")
+                + I18n.t("hauteur (4×3) pour une image plus grande."));
         realtimeHint.setTextColor(COLOR_MUTED);
         realtimeHint.setTextSize(12);
         realtimeHint.setPadding(0, dp(4), 0, dp(8));
@@ -3018,17 +3104,17 @@ public class MainActivity extends Activity {
         widgetCadence.setAllCaps(false);
         widgetCadence.setTextColor(COLOR_TEXT);
         widgetCadence.setBackgroundColor(Color.TRANSPARENT);
-        widgetCadence.setText("Écran éteint / arrière-plan : toutes les "
+        widgetCadence.setText(I18n.t("Écran éteint / arrière-plan : toutes les ")
                 + WidgetLogic.cadenceLabel(
                         WidgetRefreshScheduler.cadenceMs(this)));
         widgetCadence.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                String[] labels = {"Toutes les 1 minute (recommandé)",
-                        "Toutes les 5 minutes (batterie)"};
+                String[] labels = {I18n.t("Toutes les 1 minute (recommandé)"),
+                        I18n.t("Toutes les 5 minutes (batterie)")};
                 int current = WidgetRefreshScheduler.cadenceMs(MainActivity.this)
                         == WidgetLogic.CADENCE_FAST_MS ? 0 : 1;
                 new AlertDialog.Builder(MainActivity.this)
-                        .setTitle("Actualisation automatique des widgets")
+                        .setTitle(I18n.t("Actualisation automatique des widgets"))
                         .setSingleChoiceItems(labels, current,
                                 new android.content.DialogInterface
                                         .OnClickListener() {
@@ -3044,22 +3130,22 @@ public class MainActivity extends Activity {
                                         PrintWidgetProvider.onCadenceChanged(
                                                 MainActivity.this);
                                         widgetCadence.setText(
-                                                "Écran éteint / arrière-plan : toutes les "
+                                                I18n.t("Écran éteint / arrière-plan : toutes les ")
                                                         + WidgetLogic.cadenceLabel(cadence));
                                         d.dismiss();
                                     }
                                 })
-                        .setNegativeButton("Annuler", null)
+                        .setNegativeButton(I18n.t("Annuler"), null)
                         .show();
             }
         });
         layout.addView(widgetCadence);
         TextView widgetHint = new TextView(this);
-        widgetHint.setText("Écran éteint, le widget caméra se met "
-                + "à jour tout seul à cette cadence, sans toucher ↻. "
-                + "Si ton téléphone "
-                + "(Xiaomi/MIUI…) retarde quand même les widgets, les "
-                + "deux boutons ci-dessous règlent ça en une touche.");
+        widgetHint.setText(I18n.t("Écran éteint, le widget caméra se met ")
+                + I18n.t("à jour tout seul à cette cadence, sans toucher ↻. ")
+                + I18n.t("Si ton téléphone ")
+                + I18n.t("(Xiaomi/MIUI…) retarde quand même les widgets, les ")
+                + I18n.t("deux boutons ci-dessous règlent ça en une touche."));
         widgetHint.setTextColor(COLOR_MUTED);
         widgetHint.setTextSize(12);
         widgetHint.setPadding(0, dp(4), 0, dp(8));
@@ -3067,7 +3153,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 31
                 && !WidgetRefreshScheduler.canScheduleExact(this)) {
             Button exactButton = new Button(this);
-            exactButton.setText("Autoriser l'actualisation automatique du widget");
+            exactButton.setText(I18n.t("Autoriser l'actualisation automatique du widget"));
             exactButton.setAllCaps(false);
             exactButton.setTextColor(COLOR_TEXT);
             exactButton.setBackgroundColor(Color.TRANSPARENT);
@@ -3080,8 +3166,8 @@ public class MainActivity extends Activity {
                         startActivity(intent);
                     } catch (Exception e) {
                         Toast.makeText(MainActivity.this,
-                                "Ouvre Paramètres Android → Applications → "
-                                        + "U1 Home → Alarmes et rappels, "
+                                I18n.t("Ouvre Paramètres Android → Applications → ")
+                                        + I18n.t("U1 Home → Alarmes et rappels, ")
                                         + "puis autorise.",
                                 Toast.LENGTH_LONG).show();
                     }
@@ -3094,7 +3180,7 @@ public class MainActivity extends Activity {
         if (powerManager != null
                 && !powerManager.isIgnoringBatteryOptimizations(getPackageName())) {
             Button batteryButton = new Button(this);
-            batteryButton.setText("Batterie : sans restriction pour U1 Home");
+            batteryButton.setText(I18n.t("Batterie : sans restriction pour U1 Home"));
             batteryButton.setAllCaps(false);
             batteryButton.setTextColor(COLOR_TEXT);
             batteryButton.setBackgroundColor(Color.TRANSPARENT);
@@ -3107,9 +3193,9 @@ public class MainActivity extends Activity {
                         startActivity(intent);
                     } catch (Exception e) {
                         Toast.makeText(MainActivity.this,
-                                "Ouvre Paramètres Android → Applications → "
+                                I18n.t("Ouvre Paramètres Android → Applications → ")
                                         + "U1 Home → Batterie → "
-                                        + "Sans restriction.",
+                                        + I18n.t("Sans restriction."),
                                 Toast.LENGTH_LONG).show();
                     }
                 }
@@ -3123,7 +3209,7 @@ public class MainActivity extends Activity {
 
         // Profils d'imprimantes.
         TextView profilesTitle = new TextView(this);
-        profilesTitle.setText("Imprimantes");
+        profilesTitle.setText(I18n.t("Imprimantes"));
         profilesTitle.setTextColor(COLOR_TEXT);
         profilesTitle.setTextSize(15);
         profilesTitle.setTypeface(Typeface.DEFAULT_BOLD);
@@ -3132,7 +3218,7 @@ public class MainActivity extends Activity {
         profilesBox.setOrientation(LinearLayout.VERTICAL);
         layout.addView(profilesBox);
         Button addProfile = new Button(this);
-        addProfile.setText("Ajouter une imprimante");
+        addProfile.setText(I18n.t("Ajouter une imprimante"));
         addProfile.setAllCaps(false);
         addProfile.setTextColor(COLOR_TEXT);
         addProfile.setBackgroundColor(Color.TRANSPARENT);
@@ -3147,9 +3233,9 @@ public class MainActivity extends Activity {
                 serverUrl == null ? null : ServerConfig.displayAddress(serverUrl));
 
         final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Réglages")
+                .setTitle(I18n.t("Réglages"))
                 .setView(settingsScroll)
-                .setNegativeButton("Fermer", null)
+                .setNegativeButton(I18n.t("Fermer"), null)
                 .create();
         form.testButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -3205,17 +3291,17 @@ public class MainActivity extends Activity {
             row.addView(label, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             Button delete = new Button(this);
-            delete.setText("Supprimer");
+            delete.setText(I18n.t("Supprimer"));
             delete.setAllCaps(false);
             delete.setTextColor(COLOR_MUTED);
             delete.setBackgroundColor(Color.TRANSPARENT);
             delete.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     new AlertDialog.Builder(MainActivity.this)
-                            .setTitle("Supprimer " + profile.name + " ?")
-                            .setMessage("Le profil sera retiré de ce téléphone.")
-                            .setNegativeButton("Non", null)
-                            .setPositiveButton("Supprimer",
+                            .setTitle(I18n.t("Supprimer ") + profile.name + " ?")
+                            .setMessage(I18n.t("Le profil sera retiré de ce téléphone."))
+                            .setNegativeButton(I18n.t("Non"), null)
+                            .setPositiveButton(I18n.t("Supprimer"),
                                     new android.content.DialogInterface.OnClickListener() {
                                         @Override public void onClick(
                                                 android.content.DialogInterface d, int w) {
@@ -3251,9 +3337,9 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         final AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Ajouter une imprimante")
+                .setTitle(I18n.t("Ajouter une imprimante"))
                 .setView(addProfileScroll)
-                .setNegativeButton("Annuler", null)
+                .setNegativeButton(I18n.t("Annuler"), null)
                 .create();
         form.testButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -3314,7 +3400,7 @@ public class MainActivity extends Activity {
             }
         }
         new AlertDialog.Builder(this)
-                .setTitle("Imprimante")
+                .setTitle(I18n.t("Imprimante"))
                 .setSingleChoiceItems(names, checked,
                         new android.content.DialogInterface.OnClickListener() {
                             @Override public void onClick(
@@ -3326,7 +3412,7 @@ public class MainActivity extends Activity {
                                 goHome();
                             }
                         })
-                .setNegativeButton("Annuler", null)
+                .setNegativeButton(I18n.t("Annuler"), null)
                 .show();
     }
 
@@ -3410,7 +3496,7 @@ public class MainActivity extends Activity {
      */
     private void takePhoto() {
         if (serverUrl == null) {
-            Toast.makeText(this, "Configure d'abord ton imprimante.",
+            Toast.makeText(this, I18n.t("Configure d'abord ton imprimante."),
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -3427,7 +3513,7 @@ public class MainActivity extends Activity {
             return;
         }
         photoInProgress = true;
-        Toast.makeText(this, "Photo en cours…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, I18n.t("Photo en cours…"), Toast.LENGTH_SHORT).show();
         final String url = serverUrl;
         new Thread(new Runnable() {
             @Override public void run() {
@@ -3456,11 +3542,11 @@ public class MainActivity extends Activity {
                             return;
                         }
                         new AlertDialog.Builder(MainActivity.this)
-                                .setTitle("Photo enregistrée")
-                                .setMessage("Dans ta galerie, album "
+                                .setTitle(I18n.t("Photo enregistrée"))
+                                .setMessage(I18n.t("Dans ta galerie, album ")
                                         + "U1 Home.")
-                                .setNegativeButton("Fermer", null)
-                                .setPositiveButton("Partager",
+                                .setNegativeButton(I18n.t("Fermer"), null)
+                                .setPositiveButton(I18n.t("Partager"),
                                         new android.content.DialogInterface
                                                 .OnClickListener() {
                                             @Override public void onClick(
@@ -3473,7 +3559,7 @@ public class MainActivity extends Activity {
                                                                     .shareIntent(
                                                                             savedUri,
                                                                             "image/jpeg",
-                                                                            "Photo Snapmaker"));
+                                                                            I18n.t("Photo Snapmaker")));
                                                 } catch (Exception e) {
                                                     Toast.makeText(
                                                             MainActivity.this,
@@ -3506,10 +3592,10 @@ public class MainActivity extends Activity {
         }
         boolean running = PrintMonitorService.setEnabled(this, enabled);
         Toast.makeText(this, enabled
-                        ? (running ? "Notifications d'impression activées."
-                                : "Notifications activées, surveillance au "
+                        ? (running ? I18n.t("Notifications d'impression activées.")
+                                : I18n.t("Notifications activées, surveillance au ")
                                         + "prochain lancement.")
-                        : "Notifications d'impression désactivées.",
+                        : I18n.t("Notifications d'impression désactivées."),
                 Toast.LENGTH_LONG).show();
     }
 
@@ -3524,8 +3610,8 @@ public class MainActivity extends Activity {
                     == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 takePhoto();
             } else {
-                Toast.makeText(this, "Sans l'autorisation de stockage, "
-                        + "la photo ne peut pas aller dans la galerie.",
+                Toast.makeText(this, I18n.t("Sans l'autorisation de stockage, ")
+                        + I18n.t("la photo ne peut pas aller dans la galerie."),
                         Toast.LENGTH_LONG).show();
             }
         }
@@ -3543,14 +3629,14 @@ public class MainActivity extends Activity {
         final AddressForm form = new AddressForm();
 
         TextView label = new TextView(this);
-        label.setText("Adresse IP de l'imprimante");
+        label.setText(I18n.t("Adresse IP de l'imprimante"));
         label.setTextColor(COLOR_TEXT);
         label.setTextSize(15);
         label.setTypeface(Typeface.DEFAULT_BOLD);
         parent.addView(label);
 
         form.input = new EditText(this);
-        form.input.setHint("Ex. 192.168.1.50 ou 100.64.0.10");
+        form.input.setHint(I18n.t("Ex. 192.168.1.50 ou 100.64.0.10"));
         form.input.setSingleLine(true);
         form.input.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         form.input.setTextColor(COLOR_TEXT);
@@ -3571,7 +3657,7 @@ public class MainActivity extends Activity {
         parent.addView(form.status);
 
         form.testButton = new Button(this);
-        form.testButton.setText("Tester et enregistrer");
+        form.testButton.setText(I18n.t("Tester et enregistrer"));
         form.testButton.setAllCaps(false);
         form.testButton.setTextColor(Color.BLACK);
         form.testButton.setBackgroundColor(COLOR_ACCENT);
@@ -3583,7 +3669,7 @@ public class MainActivity extends Activity {
         // Visible seulement après un test en échec : l'imprimante peut
         // simplement être éteinte au moment de la configuration.
         form.saveAnywayButton = new Button(this);
-        form.saveAnywayButton.setText("Enregistrer quand même");
+        form.saveAnywayButton.setText(I18n.t("Enregistrer quand même"));
         form.saveAnywayButton.setAllCaps(false);
         form.saveAnywayButton.setTextColor(COLOR_TEXT);
         form.saveAnywayButton.setBackgroundColor(Color.TRANSPARENT);
@@ -3609,7 +3695,7 @@ public class MainActivity extends Activity {
         if (normalized == null) {
             setFormStatus(form, "Adresse invalide. Exemples valides : "
                     + "192.168.1.50, 100.64.0.10, snapmaker.local, "
-                    + "avec un port si besoin (192.168.1.50:8080).");
+                    + I18n.t("avec un port si besoin (192.168.1.50:8080)."));
             form.saveAnywayButton.setVisibility(View.GONE);
             return;
         }
@@ -3617,9 +3703,9 @@ public class MainActivity extends Activity {
         form.saveAnywayButton.setVisibility(View.GONE);
         final boolean waitTailscale = prepareTailscaleForTest(normalized);
         setFormStatus(form, waitTailscale
-                ? "Connexion Tailscale, puis test vers "
+                ? I18n.t("Connexion Tailscale, puis test vers ")
                         + ServerConfig.displayAddress(normalized) + "…"
-                : "Test de connexion vers "
+                : I18n.t("Test de connexion vers ")
                         + ServerConfig.displayAddress(normalized) + "…");
         new Thread(new Runnable() {
             @Override public void run() {
@@ -3633,19 +3719,19 @@ public class MainActivity extends Activity {
                     @Override public void run() {
                         form.testButton.setEnabled(true);
                         if (reachable) {
-                            setFormStatus(form, "Connexion réussie, "
-                                    + "l'imprimante répond.");
+                            setFormStatus(form, I18n.t("Connexion réussie, ")
+                                    + I18n.t("l'imprimante répond."));
                             if (saveAddress(normalized)) {
                                 onSaved.run();
                             }
                         } else {
-                            setFormStatus(form, "Impossible de joindre "
-                                    + "l'imprimante à cette adresse. Vérifie "
-                                    + "l'adresse, que le téléphone est sur le "
-                                    + "même Wi-Fi (ou Tailscale connecté) et "
-                                    + "que l'imprimante est allumée.\n\n"
-                                    + "Si elle est simplement éteinte pour "
-                                    + "le moment, tu peux enregistrer quand même.");
+                            setFormStatus(form, I18n.t("Impossible de joindre ")
+                                    + I18n.t("l'imprimante à cette adresse. Vérifie ")
+                                    + I18n.t("l'adresse, que le téléphone est sur le ")
+                                    + I18n.t("même Wi-Fi (ou Tailscale connecté) et ")
+                                    + I18n.t("que l'imprimante est allumée.\n\n")
+                                    + I18n.t("Si elle est simplement éteinte pour ")
+                                    + I18n.t("le moment, tu peux enregistrer quand même."));
                             form.saveAnywayButton.setVisibility(View.VISIBLE);
                         }
                     }
@@ -3666,9 +3752,9 @@ public class MainActivity extends Activity {
         form.testButton.setEnabled(false);
         final boolean waitTailscale = prepareTailscaleForTest(normalized);
         setFormStatus(form, waitTailscale
-                ? "Connexion Tailscale, puis test vers "
+                ? I18n.t("Connexion Tailscale, puis test vers ")
                         + ServerConfig.displayAddress(normalized) + "…"
-                : "Test de connexion vers "
+                : I18n.t("Test de connexion vers ")
                         + ServerConfig.displayAddress(normalized) + "…");
         new Thread(new Runnable() {
             @Override public void run() {
@@ -3684,9 +3770,9 @@ public class MainActivity extends Activity {
                         if (reachable) {
                             onOk.run();
                         } else {
-                            setFormStatus(form, "Impossible de joindre "
-                                    + "l'imprimante à cette adresse. Si elle "
-                                    + "est éteinte, enregistre quand même.");
+                            setFormStatus(form, I18n.t("Impossible de joindre ")
+                                    + I18n.t("l'imprimante à cette adresse. Si elle ")
+                                    + I18n.t("est éteinte, enregistre quand même."));
                             form.saveAnywayButton.setVisibility(View.VISIBLE);
                         }
                     }
@@ -3740,7 +3826,7 @@ public class MainActivity extends Activity {
             PrinterProfiles.update(this, active.id, active.name, normalizedUrl);
         }
         applyActiveProfile();
-        Toast.makeText(this, "Adresse enregistrée : "
+        Toast.makeText(this, I18n.t("Adresse enregistrée : ")
                 + ServerConfig.displayAddress(normalizedUrl),
                 Toast.LENGTH_SHORT).show();
         return true;
@@ -3768,7 +3854,7 @@ public class MainActivity extends Activity {
                     gcode ? REQUEST_IMPORT_GCODE : REQUEST_IMPORT_MODEL);
         } catch (ActivityNotFoundException e) {
             Toast.makeText(this,
-                    "Aucune application pour choisir un fichier.",
+                    I18n.t("Aucune application pour choisir un fichier."),
                     Toast.LENGTH_LONG).show();
         }
     }
@@ -3819,7 +3905,7 @@ public class MainActivity extends Activity {
                     @Override public void run() {
                         if (result != null) {
                             Toast.makeText(MainActivity.this,
-                                    "Fichier reçu : " + result.getName(),
+                                    I18n.t("Fichier reçu : ") + result.getName(),
                                     Toast.LENGTH_LONG).show();
                             if (serverUrl != null && makerView != null) {
                                 goMakerWorld();
@@ -3847,15 +3933,15 @@ public class MainActivity extends Activity {
         boolean stl = lower.endsWith(".stl");
         if (!gcode && !stl && !lower.endsWith(".3mf")) {
             throw new IllegalArgumentException(
-                    "seuls les fichiers .3mf, .stl et .gcode sont "
-                            + "acceptés ici");
+                    I18n.t("seuls les fichiers .3mf, .stl et .gcode sont ")
+                            + I18n.t("acceptés ici"));
         }
         String safeName = MakerWorldLogic.safeFileName(displayName,
                 gcode ? ".gcode" : stl ? ".stl" : ".3mf");
         File target = new File(MakerWorldView.libraryDir(this), safeName);
         InputStream input = getContentResolver().openInputStream(uri);
         if (input == null) {
-            throw new IllegalArgumentException("fichier illisible");
+            throw new IllegalArgumentException(I18n.t("fichier illisible"));
         }
         long maxBytes = (gcode ? 300L : 150L) * 1024 * 1024;
         long total = 0;
@@ -3870,7 +3956,7 @@ public class MainActivity extends Activity {
                     input.close();
                     target.delete();
                     throw new IllegalArgumentException(
-                            "fichier trop gros pour le téléphone");
+                            I18n.t("fichier trop gros pour le téléphone"));
                 }
                 output.write(buffer, 0, read);
             }
@@ -3915,7 +4001,7 @@ public class MainActivity extends Activity {
                                         final String userAgent,
                                         final String contentDisposition,
                                         final String mimeType) {
-        Toast.makeText(this, "Téléchargement du modèle…",
+        Toast.makeText(this, I18n.t("Téléchargement du modèle…"),
                 Toast.LENGTH_SHORT).show();
         new Thread(new Runnable() {
             @Override public void run() {
@@ -3929,7 +4015,7 @@ public class MainActivity extends Activity {
                     if (!safeName.toLowerCase(java.util.Locale.ROOT)
                             .endsWith(".3mf")) {
                         throw new IllegalArgumentException(
-                                "ce téléchargement n’est pas un .3mf");
+                                I18n.t("ce téléchargement n’est pas un .3mf"));
                     }
                     HttpURLConnection connection = (HttpURLConnection)
                             new URL(url).openConnection();
@@ -3947,8 +4033,8 @@ public class MainActivity extends Activity {
                     int code = connection.getResponseCode();
                     if (code < 200 || code >= 300) {
                         throw new IllegalArgumentException(
-                                "le site a répondu HTTP " + code
-                                        + " (connexion au compte requise ?)");
+                                I18n.t("le site a répondu HTTP ") + code
+                                        + I18n.t(" (connexion au compte requise ?)"));
                     }
                     File target = new File(
                             MakerWorldView.libraryDir(MainActivity.this),
@@ -3963,7 +4049,7 @@ public class MainActivity extends Activity {
                             total += read;
                             if (total > 150L * 1024 * 1024) {
                                 throw new IllegalArgumentException(
-                                        "fichier trop gros pour le téléphone");
+                                        I18n.t("fichier trop gros pour le téléphone"));
                             }
                             output.write(buffer, 0, read);
                         }
@@ -3982,27 +4068,27 @@ public class MainActivity extends Activity {
                     @Override public void run() {
                         if (result != null) {
                             Toast.makeText(MainActivity.this,
-                                    "Modèle reçu : " + result.getName(),
+                                    I18n.t("Modèle reçu : ") + result.getName(),
                                     Toast.LENGTH_LONG).show();
                             goMakerWorld();
                             makerView.onFileArrived(result);
                         } else {
                             new AlertDialog.Builder(MainActivity.this)
-                                    .setTitle("Téléchargement impossible")
-                                    .setMessage("Le fichier n’a pas pu être "
-                                            + "récupéré"
+                                    .setTitle(I18n.t("Téléchargement impossible"))
+                                    .setMessage(I18n.t("Le fichier n’a pas pu être ")
+                                            + I18n.t("récupéré")
                                             + (failure == null ? "."
                                                     : " : " + failure)
-                                            + "\n\nVérifie que tu es connecté "
-                                            + "à ton compte MakerWorld sur la "
+                                            + I18n.t("\n\nVérifie que tu es connecté ")
+                                            + I18n.t("à ton compte MakerWorld sur la ")
                                             + "page, puis retouche "
-                                            + "Télécharger. Si la connexion "
-                                            + "Google est refusée ici ou si un "
-                                            + "anti-robot bloque, télécharge le "
-                                            + ".3mf dans ton navigateur puis "
-                                            + "importe-le ou partage-le vers "
+                                            + I18n.t("Télécharger. Si la connexion ")
+                                            + I18n.t("Google est refusée ici ou si un ")
+                                            + I18n.t("anti-robot bloque, télécharge le ")
+                                            + I18n.t(".3mf dans ton navigateur puis ")
+                                            + I18n.t("importe-le ou partage-le vers ")
                                             + "U1 Home.")
-                                    .setPositiveButton("Compris", null)
+                                    .setPositiveButton(I18n.t("Compris"), null)
                                     .show();
                         }
                     }

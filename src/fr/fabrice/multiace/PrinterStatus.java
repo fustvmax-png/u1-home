@@ -251,22 +251,22 @@ final class PrinterStatus {
     String stateLabel() {
         if (isPrinting()) {
             int percent = progressPercent();
-            return percent >= 0 ? "Occupé • " + percent + " %" : "Occupé";
+            return percent >= 0 ? I18n.t("Occupé • ") + percent + " %" : I18n.t("Occupé");
         }
         if (isPaused()) {
-            return "En pause";
+            return I18n.t("En pause");
         }
         if ("standby".equals(state)) {
-            return "Libre";
+            return I18n.t("Libre");
         }
         if ("complete".equals(state)) {
-            return "Terminée";
+            return I18n.t("Terminée");
         }
         if ("cancelled".equals(state)) {
-            return "Annulée";
+            return I18n.t("Annulée");
         }
         if ("error".equals(state)) {
-            return "Erreur";
+            return I18n.t("Erreur");
         }
         return state == null || state.isEmpty() ? "—" : state;
     }
@@ -320,7 +320,7 @@ final class PrinterStatus {
             return "—";
         }
         long finish = nowMillis + (long) (remaining * 1000.0);
-        return new SimpleDateFormat("HH:mm", Locale.FRANCE).format(new Date(finish));
+        return new SimpleDateFormat("HH:mm", I18n.locale()).format(new Date(finish));
     }
 
     // ------------------------------------------------------------ Parsing

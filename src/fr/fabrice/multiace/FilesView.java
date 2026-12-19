@@ -130,6 +130,9 @@ final class FilesView extends LinearLayout {
     private final TextView errorText;
     private final TextView emptyText;
 
+    private String printProgressText = "";
+    private final String[] declaredColors = {"", "", "", ""};
+    private final String[] declaredMaterials = {"", "", "", ""};
     private Listener listener;
     private String serverUrl;
     private boolean running;
@@ -171,7 +174,7 @@ final class FilesView extends LinearLayout {
         header.setOrientation(HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(context);
-        title.setText("Fichiers");
+        title.setText(I18n.t("Fichiers"));
         title.setTextColor(COLOR_TEXT);
         title.setTextSize(21);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -182,7 +185,7 @@ final class FilesView extends LinearLayout {
         progressParams.rightMargin = dp(10);
         header.addView(headerProgress, progressParams);
         Button refreshButton = new Button(context);
-        refreshButton.setText("Actualiser");
+        refreshButton.setText(I18n.t("Actualiser"));
         refreshButton.setTextColor(COLOR_BLUE);
         refreshButton.setTextSize(14);
         refreshButton.setAllCaps(false);
@@ -197,7 +200,7 @@ final class FilesView extends LinearLayout {
         addView(header);
 
         subtitleText = new TextView(context);
-        subtitleText.setText("G-codes sur l’imprimante");
+        subtitleText.setText(I18n.t("G-codes sur l’imprimante"));
         subtitleText.setTextColor(COLOR_MUTED);
         subtitleText.setTextSize(13);
         subtitleText.setPadding(dp(2), dp(2), dp(2), dp(10));
@@ -215,7 +218,7 @@ final class FilesView extends LinearLayout {
         addView(bannerText, bannerParams);
 
         searchInput = new EditText(context);
-        searchInput.setHint("Rechercher un fichier…");
+        searchInput.setHint(I18n.t("Rechercher un fichier…"));
         searchInput.setTextColor(COLOR_TEXT);
         searchInput.setHintTextColor(COLOR_MUTED);
         searchInput.setTextSize(15);
@@ -257,7 +260,7 @@ final class FilesView extends LinearLayout {
             sortButton.setTextSize(13);
             sortButton.setAllCaps(false);
             sortButton.setPadding(dp(14), dp(5), dp(14), dp(5));
-            sortButton.setContentDescription("Trier par " + mode.label());
+            sortButton.setContentDescription(I18n.t("Trier par ") + mode.label());
             sortButton.setOnClickListener(new OnClickListener() {
                 @Override public void onClick(View view) {
                     if (sortMode != mode) {
@@ -305,7 +308,7 @@ final class FilesView extends LinearLayout {
         ProgressBar progress = new ProgressBar(context);
         loadingLayout.addView(progress);
         TextView loadingText = new TextView(context);
-        loadingText.setText("Chargement des fichiers…");
+        loadingText.setText(I18n.t("Chargement des fichiers…"));
         loadingText.setTextColor(COLOR_MUTED);
         loadingText.setTextSize(14);
         loadingText.setPadding(0, dp(12), 0, 0);
@@ -323,7 +326,7 @@ final class FilesView extends LinearLayout {
         errorText.setGravity(Gravity.CENTER);
         errorLayout.addView(errorText);
         Button retryButton = new Button(context);
-        retryButton.setText("Réessayer");
+        retryButton.setText(I18n.t("Réessayer"));
         retryButton.setTextColor(Color.WHITE);
         retryButton.setTextSize(15);
         retryButton.setAllCaps(false);
@@ -356,6 +359,17 @@ final class FilesView extends LinearLayout {
     }
 
     // ------------------------------------------------------------ API parent
+
+    /** Bobines déclarées localement (sans ACE), par profil. */
+    void setDeclaredFilaments(String[] colors, String[] materials) {
+        for (int i = 0; i < 4; i++) {
+            declaredColors[i] = colors != null && i < colors.length
+                    && colors[i] != null ? colors[i] : "";
+            declaredMaterials[i] = materials != null
+                    && i < materials.length && materials[i] != null
+                    ? materials[i] : "";
+        }
+    }
 
     void setListener(Listener listener) {
         this.listener = listener;
@@ -418,8 +432,8 @@ final class FilesView extends LinearLayout {
         final String url = serverUrl;
         final String origin = url == null ? "" : ServerConfig.originOf(url);
         if (origin.isEmpty()) {
-            showError("Adresse de l’imprimante non configurée.\n"
-                    + "Renseignez-la dans les Réglages.");
+            showError(I18n.t("Adresse de l’imprimante non configurée.\n")
+                    + I18n.t("Renseignez-la dans les Réglages."));
             return;
         }
         final int gen = ++generation;
@@ -470,11 +484,11 @@ final class FilesView extends LinearLayout {
                 if (hasLoaded) {
                     // Actualisation ratée : garder la liste affichée.
                     Toast.makeText(getContext(),
-                            "Actualisation impossible : imprimante injoignable.",
+                            I18n.t("Actualisation impossible : imprimante injoignable."),
                             Toast.LENGTH_LONG).show();
                 } else {
-                    showError("Impossible de charger les fichiers.\n"
-                            + "Vérifiez la connexion à l’imprimante, puis réessayez.");
+                    showError(I18n.t("Impossible de charger les fichiers.\n")
+                            + I18n.t("Vérifiez la connexion à l’imprimante, puis réessayez."));
                 }
             }
         });
@@ -527,15 +541,15 @@ final class FilesView extends LinearLayout {
         headerProgress.setVisibility(GONE);
         updateSortButtons();
         if (!hasLoaded) {
-            subtitleText.setText("G-codes sur l’imprimante");
+            subtitleText.setText(I18n.t("G-codes sur l’imprimante"));
         } else if (displayed.size() == files.size()) {
             subtitleText.setText(files.size()
-                    + (files.size() != 1 ? " fichiers" : " fichier")
-                    + " • tri " + sortMode.label().toLowerCase(java.util.Locale.FRANCE));
+                    + (files.size() != 1 ? I18n.t(" fichiers") : I18n.t(" fichier"))
+                    + " • tri " + sortMode.label().toLowerCase(I18n.locale()));
         } else {
-            subtitleText.setText(displayed.size() + " sur " + files.size()
-                    + " fichiers • tri "
-                    + sortMode.label().toLowerCase(java.util.Locale.FRANCE));
+            subtitleText.setText(displayed.size() + I18n.t(" sur ") + files.size()
+                    + I18n.t(" fichiers • tri ")
+                    + sortMode.label().toLowerCase(I18n.locale()));
         }
 
         cards.clear();
@@ -551,8 +565,8 @@ final class FilesView extends LinearLayout {
         }
         if (displayed.size() > rendered) {
             TextView more = new TextView(getContext());
-            more.setText("… et " + (displayed.size() - rendered)
-                    + " autres fichiers. Affinez la recherche pour les voir.");
+            more.setText(I18n.t("… et ") + (displayed.size() - rendered)
+                    + I18n.t(" autres fichiers. Affinez la recherche pour les voir."));
             more.setTextColor(COLOR_MUTED);
             more.setTextSize(13);
             more.setGravity(Gravity.CENTER);
@@ -564,8 +578,8 @@ final class FilesView extends LinearLayout {
         errorLayout.setVisibility(GONE);
         if (hasLoaded && displayed.isEmpty()) {
             emptyText.setText(files.isEmpty()
-                    ? "Aucun fichier G-code sur l’imprimante."
-                    : "Aucun fichier ne correspond à « " + query.trim() + " ».");
+                    ? I18n.t("Aucun fichier G-code sur l’imprimante.")
+                    : I18n.t("Aucun fichier ne correspond à « ") + query.trim() + " ».");
             emptyText.setVisibility(VISIBLE);
             scrollView.setVisibility(GONE);
         } else {
@@ -612,7 +626,7 @@ final class FilesView extends LinearLayout {
         ImageView thumbnail = new ImageView(context);
         thumbnail.setScaleType(ImageView.ScaleType.CENTER_CROP);
         thumbnail.setBackground(rounded(COLOR_THUMB_BG, 12, false));
-        thumbnail.setContentDescription("Vignette de " + file.cardTitle());
+        thumbnail.setContentDescription(I18n.t("Vignette de ") + file.cardTitle());
         Bitmap cached = thumbnailCache.get(file.cacheKey());
         if (cached != null) {
             thumbnail.setImageBitmap(cached);
@@ -664,7 +678,7 @@ final class FilesView extends LinearLayout {
         menuButton.setBackground(rounded(COLOR_THUMB_BG, 10, false));
         menuButton.setPadding(dp(12), dp(4), dp(12), dp(4));
         menuButton.setContentDescription(
-                "Options pour " + file.cardTitle());
+                I18n.t("Options pour ") + file.cardTitle());
         menuButton.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View view) {
                 showFileMenu(file);
@@ -714,7 +728,7 @@ final class FilesView extends LinearLayout {
         }
 
         Button printButton = new Button(context);
-        printButton.setText("Imprimer");
+        printButton.setText(I18n.t("Imprimer"));
         printButton.setTextColor(Color.WHITE);
         printButton.setTextSize(15);
         printButton.setTypeface(Typeface.DEFAULT_BOLD);
@@ -784,8 +798,8 @@ final class FilesView extends LinearLayout {
     private void showFileMenu(final FilesParser.GcodeFile file) {
         new AlertDialog.Builder(getContext())
                 .setTitle(file.displayName())
-                .setItems(new String[] {"Imprimer", "Détails",
-                        "Supprimer de l’imprimante"},
+                .setItems(new String[] {I18n.t("Imprimer"), I18n.t("Détails"),
+                        I18n.t("Supprimer de l’imprimante")},
                         new DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     DialogInterface dialog, int which) {
@@ -814,7 +828,7 @@ final class FilesView extends LinearLayout {
             showDetailsDialog(file, null);
             return;
         }
-        Toast.makeText(getContext(), "Chargement des détails…",
+        Toast.makeText(getContext(), I18n.t("Chargement des détails…"),
                 Toast.LENGTH_SHORT).show();
         network.execute(new Runnable() {
             @Override public void run() {
@@ -854,13 +868,13 @@ final class FilesView extends LinearLayout {
         message.append("Chemin : ").append(file.path);
         message.append("\nTaille : ")
                 .append(FilesParser.formatSize(file.sizeBytes));
-        message.append("\nModifié : ")
+        message.append(I18n.t("\nModifié : "))
                 .append(FilesParser.formatDate(file.modifiedSeconds));
         if (metadata == null) {
-            message.append("\n\nMétadonnées indisponibles pour ce fichier.");
+            message.append(I18n.t("\n\nMétadonnées indisponibles pour ce fichier."));
         } else {
             if (metadata.estimatedTimeSeconds > 0) {
-                message.append("\nDurée estimée : \u2248 ").append(FilesParser
+                message.append(I18n.t("\nDurée estimée : \u2248 ")).append(FilesParser
                         .formatEstimatedTime(metadata.estimatedTimeSeconds));
             }
             if (metadata.filamentTotalMm > 0) {
@@ -873,20 +887,20 @@ final class FilesView extends LinearLayout {
                                 metadata.filamentWeightGrams)).append(" g");
             }
             if (metadata.layerCount > 0) {
-                message.append("\nCouches : ").append(metadata.layerCount);
+                message.append(I18n.t("\nCouches : ")).append(metadata.layerCount);
             }
             if (metadata.objectHeightMm > 0) {
-                message.append("\nHauteur objet : ")
+                message.append(I18n.t("\nHauteur objet : "))
                         .append(FilesParser.formatDecimal(
                                 metadata.objectHeightMm)).append(" mm");
             }
             if (metadata.firstLayerExtruderTemp > 0) {
-                message.append("\nBuse (1re couche) : ")
+                message.append(I18n.t("\nBuse (1re couche) : "))
                         .append(Math.round(metadata.firstLayerExtruderTemp))
                         .append(" °C");
             }
             if (metadata.firstLayerBedTemp > 0) {
-                message.append("\nPlateau (1re couche) : ")
+                message.append(I18n.t("\nPlateau (1re couche) : "))
                         .append(Math.round(metadata.firstLayerBedTemp))
                         .append(" °C");
             }
@@ -896,7 +910,7 @@ final class FilesView extends LinearLayout {
         Bitmap thumb = thumbnailCache.get(file.cacheKey());
         AlertDialog.Builder builder = new AlertDialog.Builder(getContext())
                 .setTitle(file.displayName())
-                .setPositiveButton("Fermer", null);
+                .setPositiveButton(I18n.t("Fermer"), null);
         if (thumb != null) {
             LinearLayout box = new LinearLayout(getContext());
             box.setOrientation(LinearLayout.VERTICAL);
@@ -904,7 +918,7 @@ final class FilesView extends LinearLayout {
             ImageView image = new ImageView(getContext());
             image.setImageBitmap(thumb);
             image.setContentDescription(
-                    "Miniature image de " + file.displayName());
+                    I18n.t("Miniature image de ") + file.displayName());
             LinearLayout.LayoutParams params =
                     new LinearLayout.LayoutParams(dp(220), dp(220));
             params.gravity = Gravity.CENTER_HORIZONTAL;
@@ -939,27 +953,27 @@ final class FilesView extends LinearLayout {
                 currentPrintFilename, file.path);
         if (decision == FilesDeleteLogic.Decision.UNKNOWN_STATE) {
             Toast.makeText(getContext(),
-                    "État de l’imprimante inconnu : actualisez avant de supprimer.",
+                    I18n.t("État de l’imprimante inconnu : actualisez avant de supprimer."),
                     Toast.LENGTH_LONG).show();
             return;
         }
         if (decision == FilesDeleteLogic.Decision.CURRENT_FILE) {
             Toast.makeText(getContext(),
-                    "C’est le fichier en cours d’impression : "
-                            + "suppression refusée.",
+                    I18n.t("C’est le fichier en cours d’impression : ")
+                            + I18n.t("suppression refusée."),
                     Toast.LENGTH_LONG).show();
             return;
         }
         new AlertDialog.Builder(getContext())
-                .setTitle("Supprimer ce fichier ?")
-                .setMessage(file.path + "\n\nLe fichier sera définitivement "
-                        + "supprimé de l’imprimante. Cette action est "
-                        + "irréversible."
+                .setTitle(I18n.t("Supprimer ce fichier ?"))
+                .setMessage(file.path + I18n.t("\n\nLe fichier sera définitivement ")
+                        + I18n.t("supprimé de l’imprimante. Cette action est ")
+                        + I18n.t("irréversible.")
                         + (printerBusy
-                                ? "\n\nL’impression en cours continuera."
+                                ? I18n.t("\n\nL’impression en cours continuera.")
                                 : ""))
-                .setNegativeButton("Annuler", null)
-                .setPositiveButton("Supprimer",
+                .setNegativeButton(I18n.t("Annuler"), null)
+                .setPositiveButton(I18n.t("Supprimer"),
                         new DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     DialogInterface dialog, int which) {
@@ -990,12 +1004,12 @@ final class FilesView extends LinearLayout {
                 boolean success = false;
                 String failure = null;
                 if (decision == FilesDeleteLogic.Decision.UNKNOWN_STATE) {
-                    failure = "État de l’imprimante inconnu : "
-                            + "suppression annulée par prudence.";
+                    failure = I18n.t("État de l’imprimante inconnu : ")
+                            + I18n.t("suppression annulée par prudence.");
                 } else if (decision
                         == FilesDeleteLogic.Decision.CURRENT_FILE) {
-                    failure = "C’est le fichier en cours d’impression : "
-                            + "suppression refusée.";
+                    failure = I18n.t("C’est le fichier en cours d’impression : ")
+                            + I18n.t("suppression refusée.");
                 } else {
                     try {
                         int code = httpDelete(origin
@@ -1003,12 +1017,12 @@ final class FilesView extends LinearLayout {
                                 + Uri.encode(file.path, "/"));
                         success = code >= 200 && code < 300;
                         if (!success) {
-                            failure = "Suppression refusée par l’imprimante "
+                            failure = I18n.t("Suppression refusée par l’imprimante ")
                                     + "(HTTP " + code + ").";
                         }
                     } catch (Exception e) {
-                        failure = "Échec de la suppression : "
-                                + "imprimante injoignable.";
+                        failure = I18n.t("Échec de la suppression : ")
+                                + I18n.t("imprimante injoignable.");
                     }
                 }
                 final boolean ok = success;
@@ -1034,7 +1048,7 @@ final class FilesView extends LinearLayout {
                             updateBannerAndButtons();
                         }
                         Toast.makeText(getContext(), ok
-                                        ? "Fichier supprimé : "
+                                        ? I18n.t("Fichier supprimé : ")
                                                 + file.displayName()
                                         : failureMessage,
                                 Toast.LENGTH_LONG).show();
@@ -1055,17 +1069,19 @@ final class FilesView extends LinearLayout {
         }
         String banner = null;
         if (deletingFile) {
-            banner = "Suppression du fichier en cours…";
+            banner = I18n.t("Suppression du fichier en cours…");
         } else if (startingPrint) {
-            banner = "Lancement de l’impression en cours…";
+            banner = printProgressText.isEmpty()
+                    ? I18n.t("Lancement de l’impression en cours…")
+                    : printProgressText;
         } else if (hasLoaded && !stateKnown) {
-            banner = "État de l’imprimante inconnu : lancement désactivé "
-                    + "par prudence. Actualisez pour réessayer.";
+            banner = I18n.t("État de l’imprimante inconnu : lancement désactivé ")
+                    + I18n.t("par prudence. Actualisez pour réessayer.");
         } else if (printerBusy) {
-            banner = "Impression en cours ou en pause : "
-                    + "lancement d’un nouveau fichier désactivé. "
-                    + "Vous pouvez supprimer les autres fichiers, "
-                    + "sauf celui en cours d’impression.";
+            banner = I18n.t("Impression en cours ou en pause : ")
+                    + I18n.t("lancement d’un nouveau fichier désactivé. ")
+                    + I18n.t("Vous pouvez supprimer les autres fichiers, ")
+                    + I18n.t("sauf celui en cours d’impression.");
         }
         bannerText.setText(banner == null ? "" : banner);
         bannerText.setVisibility(banner == null ? GONE : VISIBLE);
@@ -1224,13 +1240,13 @@ final class FilesView extends LinearLayout {
         }
         if (!stateKnown) {
             Toast.makeText(getContext(),
-                    "État de l’imprimante inconnu : actualisez avant d’imprimer.",
+                    I18n.t("État de l’imprimante inconnu : actualisez avant d’imprimer."),
                     Toast.LENGTH_LONG).show();
             return;
         }
         if (printerBusy) {
             Toast.makeText(getContext(),
-                    "Une impression est déjà en cours ou en pause.",
+                    I18n.t("Une impression est déjà en cours ou en pause."),
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -1239,7 +1255,7 @@ final class FilesView extends LinearLayout {
         if (metadata != null && metadata.hasEstimates()) {
             message.append("\n");
             if (metadata.estimatedTimeSeconds > 0) {
-                message.append("Durée estimée : ≈ ")
+                message.append(I18n.t("Durée estimée : ≈ "))
                         .append(FilesParser.formatEstimatedTime(
                                 metadata.estimatedTimeSeconds));
             }
@@ -1252,13 +1268,37 @@ final class FilesView extends LinearLayout {
                                 metadata.filamentTotalMm));
             }
         }
-        message.append("\n\nL’imprimante démarrera immédiatement. "
-                + "Vérifiez que le plateau est libre.");
+        ColorAssignmentLogic.PlannedSpool[] planned =
+                PlannedSpoolStore.load(getContext(), serverUrl, file.path);
+        if (planned == null) {
+            planned = PlannedSpoolStore.load(
+                    getContext(), serverUrl, file.displayName());
+        }
+        String plannedSummary = ColorAssignmentLogic
+                .plannedToLoadSummary(planned, null);
+        if (!plannedSummary.isEmpty()) {
+            message.append(I18n.t("\n\nBobines choisies, chargement ")
+                    + I18n.t("automatique au lancement :\n"))
+                    .append(plannedSummary)
+                    .append(I18n.t("\nElles seront chargées sur leurs ")
+                            + I18n.t("têtes avant le départ ")
+                            + I18n.t("(déchargement de l'ancienne ")
+                            + I18n.t("bobine si la tête est occupée). ")
+                            + I18n.t("Si un chargement échoue, ")
+                            + I18n.t("l'impression ne partira pas."));
+        }
+        message.append(I18n.t("\n\nSans ACE, les bobines ")
+                + I18n.t("déclarées doivent déjà être chargées ")
+                + I18n.t("à la main : une tête vide ou non ")
+                + I18n.t("déclarée bloquera le lancement."));
+        message.append(I18n.t("\n\nPlateau libre et propre ? ")
+                + I18n.t("L’imprimante démarrera après les ")
+                + I18n.t("chargements. Surveille la première couche."));
         new AlertDialog.Builder(getContext())
-                .setTitle("Lancer l’impression ?")
+                .setTitle(I18n.t("Lancer l’impression ?"))
                 .setMessage(message.toString())
-                .setNegativeButton("Annuler", null)
-                .setPositiveButton("Imprimer", new DialogInterface.OnClickListener() {
+                .setNegativeButton(I18n.t("Annuler"), null)
+                .setPositiveButton(I18n.t("Imprimer"), new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
                         startPrint(file);
                     }
@@ -1283,13 +1323,50 @@ final class FilesView extends LinearLayout {
                 boolean success = false;
                 String failure = null;
                 if (busy == null) {
-                    failure = "État de l’imprimante inconnu : "
-                            + "lancement annulé par prudence.";
+                    failure = I18n.t("État de l’imprimante inconnu : ")
+                            + I18n.t("lancement annulé par prudence.");
                 } else if (busy) {
-                    failure = "Une impression est déjà en cours ou en pause : "
-                            + "lancement annulé.";
+                    failure = I18n.t("Une impression est déjà en cours ou en pause : ")
+                            + I18n.t("lancement annulé.");
                 } else {
-                    try {
+                    // Chargement automatique des bobines choisies
+                    // enregistrées pour ce fichier en attente :
+                    // séquentiel, déchargement de l'occupante si
+                    // besoin, confirmations état ACE. Échec =
+                    // pas de lancement.
+                    ColorAssignmentLogic.PlannedSpool[] planned =
+                            PlannedSpoolStore.load(getContext(),
+                                    serverUrl, file.path);
+                    if (planned == null) {
+                        planned = PlannedSpoolStore.load(getContext(),
+                                serverUrl, file.displayName());
+                    }
+                    int[] wantedHeads = PlannedSpoolStore
+                            .loadWantedHeads(getContext(),
+                                    serverUrl, file.path);
+                    if (wantedHeads == null) {
+                        wantedHeads = PlannedSpoolStore
+                                .loadWantedHeads(getContext(),
+                                        serverUrl, file.displayName());
+                    }
+                    PlannedSpoolLoader.Result loadResult =
+                            PlannedSpoolLoader.prepareBeforeStart(
+                                    origin, planned, wantedHeads, null,
+                                    declaredColors, declaredMaterials,
+                                    new PlannedSpoolLoader.Progress() {
+                                @Override public void onProgress(
+                                        final String message) {
+                                    mainHandler.post(new Runnable() {
+                                        @Override public void run() {
+                                            printProgressText = message;
+                                            updateBannerAndButtons();
+                                        }
+                                    });
+                                }
+                            });
+                    if (!loadResult.ok) {
+                        failure = loadResult.error;
+                    } else try {
                         // Lumière de chambre (v9.7, réglage activé
                         // par défaut) : découverte + allumage juste
                         // avant le lancement, échec sans conséquence.
@@ -1299,11 +1376,11 @@ final class FilesView extends LinearLayout {
                                 + Uri.encode(file.path, "/"));
                         success = code >= 200 && code < 300;
                         if (!success) {
-                            failure = "Lancement refusé par l’imprimante (HTTP "
+                            failure = I18n.t("Lancement refusé par l’imprimante (HTTP ")
                                     + code + ").";
                         }
                     } catch (Exception e) {
-                        failure = "Échec du lancement : imprimante injoignable.";
+                        failure = I18n.t("Échec du lancement : imprimante injoignable.");
                     }
                 }
                 final boolean ok = success;
@@ -1314,6 +1391,7 @@ final class FilesView extends LinearLayout {
                 mainHandler.post(new Runnable() {
                     @Override public void run() {
                         startingPrint = false;
+                        printProgressText = "";
                         if (ok) {
                             stateKnown = true;
                             printerBusy = true;
@@ -1323,7 +1401,7 @@ final class FilesView extends LinearLayout {
                         }
                         updateBannerAndButtons();
                         Toast.makeText(getContext(), ok
-                                        ? "Impression lancée : " + file.displayName()
+                                        ? I18n.t("Impression lancée : ") + file.displayName()
                                         : failureMessage,
                                 Toast.LENGTH_LONG).show();
                         if (ok && listener != null) {
@@ -1375,7 +1453,7 @@ final class FilesView extends LinearLayout {
             while ((read = input.read(buffer)) != -1) {
                 output.write(buffer, 0, read);
                 if (output.size() > maxBytes) {
-                    throw new IllegalStateException("réponse trop volumineuse");
+                    throw new IllegalStateException(I18n.t("réponse trop volumineuse"));
                 }
             }
             input.close();

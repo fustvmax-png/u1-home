@@ -261,11 +261,11 @@ final class MakerWorldLogic {
         String summaryText() {
             if (!ok) {
                 return error == null || error.isEmpty()
-                        ? "Aucune estimation dans le G-code." : error;
+                        ? I18n.t("Aucune estimation dans le G-code.") : error;
             }
             StringBuilder sb = new StringBuilder();
             if (estimatedSeconds > 0) {
-                sb.append("Temps estimé : ")
+                sb.append(I18n.t("Temps estimé : "))
                         .append(formatDuration(estimatedSeconds));
             }
             if (filamentMm > 0 || filamentGrams > 0) {
@@ -292,11 +292,11 @@ final class MakerWorldLogic {
                 if (sb.length() > 0) {
                     sb.append("\n");
                 }
-                sb.append("Filaments utilisés : ")
+                sb.append(I18n.t("Filaments utilisés : "))
                         .append(filamentCount);
             }
             return sb.length() == 0
-                    ? "Aucune estimation dans le G-code."
+                    ? I18n.t("Aucune estimation dans le G-code.")
                     : sb.toString();
         }
     }
@@ -332,7 +332,7 @@ final class MakerWorldLogic {
     static GcodeSummary analyzeGcode(String headText) {
         GcodeSummary summary = new GcodeSummary();
         if (headText == null || headText.trim().isEmpty()) {
-            summary.error = "G-code vide ou illisible.";
+            summary.error = I18n.t("G-code vide ou illisible.");
             return summary;
         }
         String text = headText;
@@ -413,8 +413,8 @@ final class MakerWorldLogic {
                 || summary.filamentMm > 0 || summary.filamentGrams > 0
                 || summary.filamentCount > 0;
         if (!summary.ok) {
-            summary.error = "Aucune estimation trouvée dans"
-                    + " l'en-tête du G-code.";
+            summary.error = I18n.t("Aucune estimation trouvée dans")
+                    + I18n.t(" l'en-tête du G-code.");
         }
         return summary;
     }
@@ -590,7 +590,7 @@ final class MakerWorldLogic {
             return bytes + " o";
         }
         double value = bytes;
-        String[] units = {"Ko", "Mo", "Go", "To"};
+        String[] units = {I18n.t("Ko"), I18n.t("Mo"), I18n.t("Go"), I18n.t("To")};
         int unit = -1;
         while (value >= 1024 && unit < units.length - 1) {
             value /= 1024;
@@ -622,7 +622,7 @@ final class MakerWorldLogic {
 
     /** Nombre français, décimales bornées, zéros finaux retirés. */
     private static String fmt(double value, int decimals) {
-        String s = String.format(Locale.FRANCE, "%." + decimals + "f",
+        String s = String.format(I18n.locale(), "%." + decimals + "f",
                 value);
         if (s.contains(",")) {
             while (s.endsWith("0")) {

@@ -88,13 +88,13 @@ final class HistoryView extends LinearLayout {
         header.setOrientation(HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(context);
-        title.setText("Historique");
+        title.setText(I18n.t("Historique"));
         title.setTextColor(COLOR_TEXT);
         title.setTextSize(21);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(title, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         Button refreshButton = new Button(context);
-        refreshButton.setText("Actualiser");
+        refreshButton.setText(I18n.t("Actualiser"));
         refreshButton.setTextColor(COLOR_BLUE);
         refreshButton.setTextSize(14);
         refreshButton.setAllCaps(false);
@@ -109,7 +109,7 @@ final class HistoryView extends LinearLayout {
         addView(header);
 
         subtitleText = new TextView(context);
-        subtitleText.setText("Dernières impressions");
+        subtitleText.setText(I18n.t("Dernières impressions"));
         subtitleText.setTextColor(COLOR_MUTED);
         subtitleText.setTextSize(13);
         subtitleText.setPadding(dp(2), dp(2), dp(2), dp(10));
@@ -132,7 +132,7 @@ final class HistoryView extends LinearLayout {
         loadingLayout.setGravity(Gravity.CENTER);
         loadingLayout.addView(new ProgressBar(context));
         TextView loadingText = new TextView(context);
-        loadingText.setText("Chargement de l’historique…");
+        loadingText.setText(I18n.t("Chargement de l’historique…"));
         loadingText.setTextColor(COLOR_MUTED);
         loadingText.setTextSize(14);
         loadingText.setPadding(0, dp(12), 0, 0);
@@ -150,7 +150,7 @@ final class HistoryView extends LinearLayout {
         errorText.setGravity(Gravity.CENTER);
         errorLayout.addView(errorText);
         Button retryButton = new Button(context);
-        retryButton.setText("Réessayer");
+        retryButton.setText(I18n.t("Réessayer"));
         retryButton.setTextColor(Color.WHITE);
         retryButton.setTextSize(15);
         retryButton.setAllCaps(false);
@@ -170,7 +170,7 @@ final class HistoryView extends LinearLayout {
                 LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         emptyText = new TextView(context);
-        emptyText.setText("Aucune impression dans l’historique.");
+        emptyText.setText(I18n.t("Aucune impression dans l’historique."));
         emptyText.setTextColor(COLOR_MUTED);
         emptyText.setTextSize(15);
         emptyText.setGravity(Gravity.CENTER);
@@ -231,8 +231,8 @@ final class HistoryView extends LinearLayout {
         final String origin = serverUrl == null
                 ? "" : ServerConfig.originOf(serverUrl);
         if (origin.isEmpty()) {
-            showError("Adresse de l’imprimante non configurée.\n"
-                    + "Renseignez-la dans les Réglages.");
+            showError(I18n.t("Adresse de l’imprimante non configurée.\n")
+                    + I18n.t("Renseignez-la dans les Réglages."));
             return;
         }
         final int gen = ++generation;
@@ -264,12 +264,12 @@ final class HistoryView extends LinearLayout {
                             if (hasLoaded) {
                                 Toast.makeText(getContext(),
                                         "Actualisation impossible : "
-                                                + "imprimante injoignable.",
+                                                + I18n.t("imprimante injoignable."),
                                         Toast.LENGTH_LONG).show();
                             } else {
-                                showError("Impossible de charger l’historique.\n"
-                                        + "Vérifiez la connexion à l’imprimante, "
-                                        + "puis réessayez.");
+                                showError(I18n.t("Impossible de charger l’historique.\n")
+                                        + I18n.t("Vérifiez la connexion à l’imprimante, ")
+                                        + I18n.t("puis réessayez."));
                             }
                         }
                     });
@@ -282,14 +282,14 @@ final class HistoryView extends LinearLayout {
 
     private void render(List<HistoryParser.Job> jobs) {
         currentJobs = jobs;
-        String subtitle = jobs.isEmpty() ? "Dernières impressions"
+        String subtitle = jobs.isEmpty() ? I18n.t("Dernières impressions")
                 : jobs.size() + (jobs.size() != 1
-                        ? " dernières impressions" : " dernière impression");
+                        ? I18n.t(" dernières impressions") : I18n.t(" dernière impression"));
         PrinterProfiles.Profile profile =
                 PrinterProfiles.active(getContext());
         if (profile != null) {
             String kept = MaintenanceLogic.countersKeptLabel(
-                    MaintenanceStore.load(getContext(), profile.id));
+                    MaintenanceStore.load(getContext(), profile));
             if (!kept.isEmpty()) {
                 subtitle += "\n" + kept;
             }
@@ -320,7 +320,7 @@ final class HistoryView extends LinearLayout {
         topRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView name = new TextView(context);
         name.setText(job.filename.isEmpty()
-                ? "Fichier inconnu" : job.displayName());
+                ? I18n.t("Fichier inconnu") : job.displayName());
         name.setTextColor(COLOR_TEXT);
         name.setTextSize(15);
         name.setTypeface(Typeface.DEFAULT_BOLD);
@@ -342,10 +342,10 @@ final class HistoryView extends LinearLayout {
         root.addView(topRow);
 
         TextView dates = new TextView(context);
-        StringBuilder datesText = new StringBuilder("Début : ")
+        StringBuilder datesText = new StringBuilder(I18n.t("Début : "))
                 .append(FilesParser.formatDate(job.startTimeSeconds));
         if (job.endTimeSeconds > 0) {
-            datesText.append("  •  Fin : ")
+            datesText.append(I18n.t("  •  Fin : "))
                     .append(FilesParser.formatDate(job.endTimeSeconds));
         }
         dates.setText(datesText.toString());
@@ -354,7 +354,7 @@ final class HistoryView extends LinearLayout {
         dates.setPadding(0, dp(6), 0, 0);
         root.addView(dates);
 
-        StringBuilder details = new StringBuilder("Durée : ")
+        StringBuilder details = new StringBuilder(I18n.t("Durée : "))
                 .append(HistoryParser.formatDuration(job.durationSeconds(
                         System.currentTimeMillis() / 1000.0)));
         if (job.filamentUsedMm > 0) {
@@ -376,7 +376,7 @@ final class HistoryView extends LinearLayout {
         deleteButton.setTextSize(13);
         deleteButton.setPadding(dp(14), dp(6), dp(14), dp(6));
         if (job.canDelete()) {
-            deleteButton.setText("Supprimer");
+            deleteButton.setText(I18n.t("Supprimer"));
             deleteButton.setTextColor(COLOR_RED);
             deleteButton.setEnabled(!deleting);
             deleteButton.setBackground(rounded(COLOR_CARD, 12, true));
@@ -387,7 +387,7 @@ final class HistoryView extends LinearLayout {
             });
         } else {
             deleteButton.setText(job.isActive()
-                    ? "En cours : protégée" : "Suppression indisponible");
+                    ? I18n.t("En cours : protégée") : "Suppression indisponible");
             deleteButton.setTextColor(COLOR_MUTED);
             deleteButton.setEnabled(false);
             deleteButton.setBackground(rounded(COLOR_CARD, 12, true));
@@ -406,17 +406,17 @@ final class HistoryView extends LinearLayout {
             return;
         }
         String name = job.filename.isEmpty()
-                ? "Fichier inconnu" : job.displayName();
+                ? I18n.t("Fichier inconnu") : job.displayName();
         new AlertDialog.Builder(getContext())
-                .setTitle("Supprimer cette entrée ?")
-                .setMessage(name + "\n\nSeule cette ligne de "
-                        + "l’historique sera supprimée, une par une. "
-                        + "Le fichier G-code reste sur l’imprimante. "
-                        + "Les compteurs d’heures et d’impressions "
-                        + "ne bougeront pas. "
-                        + "Cette action est irréversible.")
-                .setNegativeButton("Annuler", null)
-                .setPositiveButton("Supprimer",
+                .setTitle(I18n.t("Supprimer cette entrée ?"))
+                .setMessage(name + I18n.t("\n\nSeule cette ligne de ")
+                        + I18n.t("l’historique sera supprimée, une par une. ")
+                        + I18n.t("Le fichier G-code reste sur l’imprimante. ")
+                        + I18n.t("Les compteurs d’heures et d’impressions ")
+                        + I18n.t("ne bougeront pas. ")
+                        + I18n.t("Cette action est irréversible."))
+                .setNegativeButton(I18n.t("Annuler"), null)
+                .setPositiveButton(I18n.t("Supprimer"),
                         new DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     DialogInterface dialog, int which) {
@@ -459,12 +459,12 @@ final class HistoryView extends LinearLayout {
                                 profileId, job);
                     }
                     if (!success) {
-                        failure = "Suppression refusée par l’imprimante "
+                        failure = I18n.t("Suppression refusée par l’imprimante ")
                                 + "(HTTP " + code + ").";
                     }
                 } catch (Exception e) {
-                    failure = "Échec de la suppression : "
-                            + "imprimante injoignable.";
+                    failure = I18n.t("Échec de la suppression : ")
+                            + I18n.t("imprimante injoignable.");
                 }
                 final boolean ok = success;
                 final String failureMessage = failure;
@@ -477,7 +477,7 @@ final class HistoryView extends LinearLayout {
                                 render(currentJobs);
                             }
                             Toast.makeText(getContext(),
-                                    "Entrée supprimée de l’historique.",
+                                    I18n.t("Entrée supprimée de l’historique."),
                                     Toast.LENGTH_SHORT).show();
                             if (running) {
                                 load();
@@ -584,7 +584,7 @@ final class HistoryView extends LinearLayout {
             while ((read = input.read(buffer)) != -1) {
                 output.write(buffer, 0, read);
                 if (output.size() > maxBytes) {
-                    throw new IllegalStateException("réponse trop volumineuse");
+                    throw new IllegalStateException(I18n.t("réponse trop volumineuse"));
                 }
             }
             input.close();

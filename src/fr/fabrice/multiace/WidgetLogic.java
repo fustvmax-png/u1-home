@@ -179,12 +179,12 @@ final class WidgetLogic {
      */
     static String cameraStatus(boolean online, String time, boolean hasImage) {
         if (online) {
-            return time == null ? "Image à jour" : "Mis à jour à " + time;
+            return time == null ? I18n.t("Image à jour") : I18n.t("Mis à jour à ") + time;
         }
         if (hasImage && time != null) {
-            return "Caméra hors ligne · dernière image de " + time;
+            return I18n.t("Caméra hors ligne · dernière image de ") + time;
         }
-        return "Caméra hors ligne · même Wi-Fi ou Tailscale, imprimante allumée";
+        return I18n.t("Caméra hors ligne · même Wi-Fi ou Tailscale, imprimante allumée");
     }
 
     // ---- Suivi d'impression + boutons du widget caméra (v7.2) ----
@@ -192,27 +192,27 @@ final class WidgetLogic {
     /** Libellé d'état court pour le bandeau suivi. */
     static String trackingStateLabel(String state) {
         if ("printing".equals(state)) {
-            return "En impression";
+            return I18n.t("En impression");
         }
         if ("paused".equals(state)) {
-            return "En pause";
+            return I18n.t("En pause");
         }
         if ("standby".equals(state)) {
-            return "Prêt";
+            return I18n.t("Prêt");
         }
         if ("complete".equals(state)) {
-            return "Terminée";
+            return I18n.t("Terminée");
         }
         if ("cancelled".equals(state)) {
-            return "Annulée";
+            return I18n.t("Annulée");
         }
         if ("error".equals(state)) {
-            return "Erreur";
+            return I18n.t("Erreur");
         }
         if ("offline".equals(state)) {
             return "Hors ligne";
         }
-        return "État inconnu";
+        return I18n.t("État inconnu");
     }
 
     /**
@@ -231,7 +231,7 @@ final class WidgetLogic {
             text.append(" · reste ").append(remainingLabel);
         }
         if (active && currentLayer >= 0) {
-            text.append(" · couche ").append(currentLayer);
+            text.append(I18n.t(" · couche ")).append(currentLayer);
             if (totalLayer > 0) {
                 text.append("/").append(totalLayer);
             }
@@ -258,7 +258,7 @@ final class WidgetLogic {
         if ("resume".equals(pendingAction)) {
             return "▶  Reprise…";
         }
-        return "paused".equals(state) ? "▶  Reprendre" : "⏸  Pause";
+        return "paused".equals(state) ? I18n.t("▶  Reprendre") : "⏸  Pause";
     }
 
     /** Bouton actif seulement en impression/pause et hors commande. */
@@ -274,28 +274,28 @@ final class WidgetLogic {
     /** Retour visible du bouton Capture. */
     static String captureFeedback(boolean success, boolean permissionMissing) {
         if (success) {
-            return "Photo enregistrée dans la galerie";
+            return I18n.t("Photo enregistrée dans la galerie");
         }
         if (permissionMissing) {
-            return "Photo : autorise le stockage via le bouton Photo de l'app";
+            return I18n.t("Photo : autorise le stockage via le bouton Photo de l'app");
         }
-        return "Photo impossible · imprimante injoignable ?";
+        return I18n.t("Photo impossible · imprimante injoignable ?");
     }
 
     /** Retour visible après Pause/Reprendre. */
     static String commandFeedback(String action, boolean success, String stateAfter) {
         if (!success) {
             return "pause".equals(action)
-                    ? "Pause impossible · réessaie"
-                    : "Reprise impossible · réessaie";
+                    ? I18n.t("Pause impossible · réessaie")
+                    : I18n.t("Reprise impossible · réessaie");
         }
         if ("paused".equals(stateAfter)) {
-            return "En pause";
+            return I18n.t("En pause");
         }
         if ("printing".equals(stateAfter)) {
-            return "Impression reprise";
+            return I18n.t("Impression reprise");
         }
-        return "pause".equals(action) ? "Pause envoyée" : "Reprise envoyée";
+        return "pause".equals(action) ? I18n.t("Pause envoyée") : I18n.t("Reprise envoyée");
     }
 
     /** La dernière image en cache appartient-elle à l'imprimante active ? */
@@ -514,7 +514,7 @@ final class WidgetLogic {
         if (cadence == 60_000L) {
             return "1 minute";
         }
-        return (cadence / 1000L) + " secondes";
+        return (cadence / 1000L) + I18n.t(" secondes");
     }
 
     /**

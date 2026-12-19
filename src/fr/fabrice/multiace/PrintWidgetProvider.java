@@ -71,7 +71,7 @@ public class PrintWidgetProvider extends AppWidgetProvider {
 
     /** Contenu rendu du widget (une seule imprimante : l'active). */
     private static final class Content {
-        String title = "Impression Snapmaker";
+        String title = I18n.t("Impression Snapmaker");
         String state = "—";
         int percent = -1; // -1 : pas de barre ni de gros pourcentage
         String detail = "";
@@ -291,8 +291,8 @@ public class PrintWidgetProvider extends AppWidgetProvider {
         PrinterProfiles.Profile profile = PrinterProfiles.active(context);
         if (profile == null) {
             Content content = new Content();
-            content.state = "Aucune imprimante configurée";
-            content.detail = "Ouvrez U1 Home pour configurer l'adresse";
+            content.state = I18n.t("Aucune imprimante configurée");
+            content.detail = I18n.t("Ouvrez U1 Home pour configurer l'adresse");
             return content;
         }
         try {
@@ -318,40 +318,40 @@ public class PrintWidgetProvider extends AppWidgetProvider {
         if (status.isActiveJob()) {
             double remaining = status.remainingSeconds();
             if (remaining >= 0) {
-                content.detail = "Restant " + PrinterStatus.formatDuration(remaining)
-                        + " · fin " + status.estimatedFinishClock(status.receivedAtMillis);
+                content.detail = I18n.t("Restant ") + PrinterStatus.formatDuration(remaining)
+                        + I18n.t(" · fin ") + status.estimatedFinishClock(status.receivedAtMillis);
             } else {
-                content.detail = "Temps restant inconnu";
+                content.detail = I18n.t("Temps restant inconnu");
             }
             content.file = PrintMonitorService.baseName(status.filename);
         } else if ("complete".equals(status.state)) {
             content.file = PrintMonitorService.baseName(status.filename);
         }
-        content.updated = "Mis à jour à " + clock(status.receivedAtMillis);
+        content.updated = I18n.t("Mis à jour à ") + clock(status.receivedAtMillis);
         return content;
     }
 
     /** Libellé d'état sans le pourcentage (affiché en gros à côté). */
     private static String stateText(PrinterStatus status) {
         if (status.isPrinting()) {
-            return "Impression en cours";
+            return I18n.t("Impression en cours");
         }
         if (status.isPaused()) {
-            return "En pause";
+            return I18n.t("En pause");
         }
         if ("standby".equals(status.state)) {
-            return "Libre";
+            return I18n.t("Libre");
         }
         if ("complete".equals(status.state)) {
-            return "Terminée";
+            return I18n.t("Terminée");
         }
         if ("cancelled".equals(status.state)) {
-            return "Annulée";
+            return I18n.t("Annulée");
         }
         if ("error".equals(status.state)) {
-            return "Erreur";
+            return I18n.t("Erreur");
         }
-        return status.state == null || status.state.isEmpty() ? "État inconnu" : status.state;
+        return status.state == null || status.state.isEmpty() ? I18n.t("État inconnu") : status.state;
     }
 
     /** Hors ligne : dernière information connue datée, sinon message clair. */
@@ -367,11 +367,11 @@ public class PrintWidgetProvider extends AppWidgetProvider {
             content.percent = prefs.getInt(PREF_CACHE_PERCENT, -1);
             content.detail = prefs.getString(PREF_CACHE_DETAIL, "");
             content.file = prefs.getString(PREF_CACHE_FILE, "");
-            content.updated = "Hors ligne · dernière info à " + clock(cachedAt);
+            content.updated = I18n.t("Hors ligne · dernière info à ") + clock(cachedAt);
         } else {
             content.state = "Hors ligne";
-            content.detail = "Même Wi-Fi ou Tailscale, imprimante allumée";
-            content.updated = "Touchez ↻ pour réessayer";
+            content.detail = I18n.t("Même Wi-Fi ou Tailscale, imprimante allumée");
+            content.updated = I18n.t("Touchez ↻ pour réessayer");
         }
         return content;
     }
@@ -492,7 +492,7 @@ public class PrintWidgetProvider extends AppWidgetProvider {
             while ((read = input.read(buffer)) != -1) {
                 total += read;
                 if (total > MAX_RESPONSE_BYTES) {
-                    throw new IllegalStateException("Réponse trop grande");
+                    throw new IllegalStateException(I18n.t("Réponse trop grande"));
                 }
                 output.write(buffer, 0, read);
             }
@@ -506,6 +506,6 @@ public class PrintWidgetProvider extends AppWidgetProvider {
     }
 
     private static String clock(long millis) {
-        return new SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(new Date(millis));
+        return new SimpleDateFormat("HH:mm:ss", I18n.locale()).format(new Date(millis));
     }
 }

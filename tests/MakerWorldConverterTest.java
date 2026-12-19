@@ -76,6 +76,12 @@ public final class MakerWorldConverterTest {
         testGcode();
         testGuardAndSpoolAndFormats();
         testLargeStreaming();
+        testTwelveDeclaredFourUsed();
+        testSinglePlatePaintedFour();
+        testSeparateObjectsTwoPlates();
+        testMultiPlatePaintedAttributed();
+        testMultiPlatePaintedUnknown();
+        testIncompleteKeepsAll();
 
         System.out.println(checks + " vérifications, " + failures
                 + " échec(s)");
@@ -256,11 +262,29 @@ public final class MakerWorldConverterTest {
                 paint ? PAINTED_MODEL : OBJECT_MODEL);
         entries.put("Metadata/project_settings.config",
                 multiSettings(filaments));
-        StringBuilder modelSettings = new StringBuilder(
-                "<config><plate/><plate/>");
+        StringBuilder modelSettings = new StringBuilder("<config>");
+        int half = (filaments + 1) / 2;
+        for (int plate = 1; plate <= 2; plate++) {
+            modelSettings.append("<plate>")
+                    .append("<metadata key=\"plater_id\" value=\"")
+                    .append(plate).append("\"/>")
+                    .append("<metadata key=\"plater_name\" value=\"")
+                    .append(plate == 1 ? "Corps" : "Accessoires")
+                    .append("\"/>");
+            int from = plate == 1 ? 1 : half + 1;
+            int to = plate == 1 ? half : filaments;
+            for (int i = from; i <= to; i++) {
+                modelSettings.append("<model_instance>")
+                        .append("<metadata key=\"object_id\" value=\"")
+                        .append(i).append("\"/></model_instance>");
+            }
+            modelSettings.append("</plate>");
+        }
         for (int i = 1; i <= filaments; i++) {
             modelSettings.append("<object id=\"").append(i)
-                    .append("\" extruder=\"").append(i).append("\"/>");
+                    .append("\" extruder=\"").append(i).append("\">")
+                    .append("<metadata key=\"name\" value=\"Piece")
+                    .append(i).append("\"/></object>");
         }
         modelSettings.append("</config>");
         entries.put("Metadata/model_settings.config",
@@ -399,6 +423,19 @@ public final class MakerWorldConverterTest {
         check("multi analyse ok", summary.ok);
         check("multi 4 filaments", summary.filaments.size() == 4);
         check("multi 2 plaques", summary.plateCount == 2);
+        // Peinture non attribuable aux plateaux dans cette
+        // fixture : aucune couleur masquee (vide = toutes).
+        check("multi plateaux nommes/objets/couleurs",
+                summary.plates.size() == 2
+                        && "Corps".equals(summary.plates.get(0).name)
+                        && summary.plates.get(0).objectNames
+                                .contains("Piece1")
+                        && summary.plates.get(0)
+                                .usedSourceFilaments.isEmpty()
+                        && "Accessoires".equals(
+                                summary.plates.get(1).name)
+                        && summary.plates.get(1)
+                                .usedSourceFilaments.isEmpty());
         check("multi peinture détectée", summary.hasPaint);
         check("multi supports non", "Non".equals(summary.supports));
 
@@ -443,8 +480,13 @@ public final class MakerWorldConverterTest {
                                 "id=\"2\" extruder=\"1\"")
                         && modelSettings.contains(
                                 "id=\"3\" extruder=\"3\""));
-        check("multi avertissement peinture si remap",
-                anyContains(swapped.summary.warnings, "Peinture"));
+        check("multi peinture remappee si remap",
+                anyContains(swapped.summary.adapted, "Peinture remappée"));
+        check("multi peinture etat2 remappe vers etat1",
+                new String(unzip(swapped.data)
+                        .get("3D/Objects/object_1.model"),
+                        StandardCharsets.UTF_8)
+                        .contains("paint_color=\"4\""));
     }
 
     private static void testSixColorsReduction() throws Exception {
@@ -901,6 +943,326 @@ public final class MakerWorldConverterTest {
                                 MakerWorldLogic.formatDuration(3900))
                         && "1 j 2 h".equals(
                                 MakerWorldLogic.formatDuration(93600)));
+    }
+
+    /**
+     * Capture Fabrice : 12 filaments déclarés, 4 réellement utilisés
+     * (objets placés extrudeurs 2, 5, 9 + peinture état 12). Les 8
+     * inutilisés doivent disparaître, sans avertissement > 4.
+     */
+    private static void testTwelveDeclaredFourUsed() throws Exception {
+        StringBuilder settings = new StringBuilder(
+                "{\"printer_model\":\"Bambu Lab P1S\","
+                        + "\"print_settings_id\":\"0.20mm\","
+                        + "\"layer_height\":\"0.2\",");
+        String[] keys = {"filament_colour", "filament_type",
+                "filament_settings_id", "nozzle_temperature",
+                "hot_plate_temp", "filament_flow_ratio"};
+        for (String key : keys) {
+            settings.append('"').append(key).append("\":[");
+            for (int i = 1; i <= 12; i++) {
+                settings.append(i == 1 ? "" : ",").append('"');
+                if (key.equals("filament_colour")) {
+                    settings.append(String.format("#%02X0000", i));
+                } else if (key.equals("filament_type")) {
+                    settings.append(i % 2 == 0 ? "PETG" : "PLA");
+                } else if (key.equals("nozzle_temperature")) {
+                    settings.append(200 + i);
+                } else if (key.equals("hot_plate_temp")) {
+                    settings.append(50 + i);
+                } else if (key.equals("filament_flow_ratio")) {
+                    settings.append("0.9").append(i % 10);
+                } else {
+                    settings.append("Filament ").append(i);
+                }
+                settings.append('"');
+            }
+            settings.append("],");
+        }
+        settings.append("\"machine_start_gcode\":\"G28\"}");
+        String painted = OBJECT_MODEL.replace(
+                "<triangle v1=\"0\" v2=\"1\" v3=\"2\"/>",
+                "<triangle v1=\"0\" v2=\"1\" v3=\"2\""
+                        + " paint_color=\"9C\"/>"
+                        + "<triangle v1=\"0\" v2=\"2\" v3=\"3\""
+                        + " paint_color=\"9C81\"/>");
+        Map<String, String> entries = new LinkedHashMap<>();
+        entries.put("[Content_Types].xml", CONTENT_TYPES);
+        entries.put("3D/3dmodel.model", MAIN_MODEL);
+        entries.put("3D/Objects/object_1.model", painted);
+        entries.put("Metadata/project_settings.config",
+                settings.toString());
+        entries.put("Metadata/model_settings.config",
+                "<config><plate>"
+                        + "<model_instance><metadata key=\"object_id\" value=\"10\"/></model_instance>"
+                        + "<model_instance object_id=\"11\"/>"
+                        + "<model_instance object_id=\"12\"/>"
+                        + "</plate>"
+                        + "<object id=\"10\"><metadata key=\"extruder\""
+                        + " value=\"2\"/></object>"
+                        + "<object id=\"11\"><metadata key=\"extruder\""
+                        + " value=\"5\"/></object>"
+                        + "<object id=\"12\"><metadata key=\"extruder\""
+                        + " value=\"9\"/></object>"
+                        + "<object id=\"13\"><metadata key=\"extruder\""
+                        + " value=\"3\"/></object>"
+                        + "</config>");
+        byte[] data = zip(entries);
+        ThreeMfConverter.Summary summary = ThreeMfConverter.analyze(data);
+        check("12 declares analyse ok", summary.ok);
+        check("12 declares 4 utilises seulement",
+                summary.filaments.size() == 4
+                        && summary.sourceFilamentCount == 12
+                        && summary.removedUnusedFilaments.size() == 8);
+        check("12 utilises indices source 2,5,9,12",
+                summary.filaments.get(0).sourceIndex == 2
+                        && summary.filaments.get(1).sourceIndex == 5
+                        && summary.filaments.get(2).sourceIndex == 9
+                        && summary.filaments.get(3).sourceIndex == 12);
+        check("12 pas avertissement plus de 4",
+                !anyContains(summary.warnings, "Plus de 4 filaments"));
+        check("12 adapted inutilises retires",
+                anyContains(summary.adapted,
+                        "Filaments non utilisés retirés"));
+        ThreeMfConverter.Result result =
+                ThreeMfConverter.convert(data, null);
+        check("12 conversion ok", result.ok);
+        Map<String, Object> out = settingsOf(result.data);
+        check("12 couleurs compactees utilises",
+                listOf(out, "filament_colour").size() == 4
+                        && "#020000".equals(
+                                listOf(out, "filament_colour").get(0))
+                        && "#050000".equals(
+                                listOf(out, "filament_colour").get(1))
+                        && "#090000".equals(
+                                listOf(out, "filament_colour").get(2))
+                        && "#0C0000".equals(
+                                listOf(out, "filament_colour").get(3)));
+        check("12 temperatures compactees",
+                "202".equals(listOf(out, "nozzle_temperature").get(0))
+                        && "212".equals(
+                                listOf(out, "nozzle_temperature").get(3))
+                        && listOf(out, "filament_flow_ratio").size() == 4);
+        String modelSettings = new String(
+                unzip(result.data).get("Metadata/model_settings.config"),
+                StandardCharsets.UTF_8);
+        check("12 extrudeurs objets remappes 1,2,3",
+                modelSettings.contains(
+                        "id=\"10\"><metadata key=\"extruder\" value=\"1\"")
+                        && modelSettings.contains(
+                                "id=\"11\"><metadata key=\"extruder\""
+                                        + " value=\"2\"")
+                        && modelSettings.contains(
+                                "id=\"12\"><metadata key=\"extruder\""
+                                        + " value=\"3\""));
+        String geometry = new String(
+                unzip(result.data).get("3D/Objects/object_1.model"),
+                StandardCharsets.UTF_8);
+        check("12 peinture etat12 remappe etat4",
+                geometry.contains("paint_color=\"1C\""));
+        check("12 peinture split remappee",
+                geometry.contains("paint_color=\"1C41\""));
+        ThreeMfConverter.Summary converted =
+                ThreeMfConverter.analyze(result.data);
+        check("12 converti reanalyse 4 filaments",
+                converted.ok && converted.filaments.size() == 4);
+    }
+
+    /**
+     * Bug 10.2 capture Fabrice : projet 4 couleurs, un seul objet
+     * base filament 1 peint en 2/3/4, un seul plateau, slice_info
+     * périmé ne citant que le filament 1. Les 4 couleurs doivent
+     * rester, plateau compris.
+     */
+    private static void testSinglePlatePaintedFour() throws Exception {
+        String painted = OBJECT_MODEL.replace(
+                "<triangle v1=\"0\" v2=\"1\" v3=\"2\"/>",
+                "<triangle v1=\"0\" v2=\"1\" v3=\"2\""
+                        + " paint_color=\"8\"/>"
+                        + "<triangle v1=\"0\" v2=\"2\" v3=\"3\""
+                        + " paint_color=\"0C\"/>"
+                        + "<triangle v1=\"0\" v2=\"3\" v3=\"1\""
+                        + " paint_color=\"1C\"/>");
+        Map<String, String> entries = new LinkedHashMap<>();
+        entries.put("[Content_Types].xml", CONTENT_TYPES);
+        entries.put("3D/3dmodel.model", MAIN_MODEL);
+        entries.put("3D/Objects/object_1.model", painted);
+        entries.put("Metadata/project_settings.config",
+                multiSettings(4));
+        entries.put("Metadata/model_settings.config",
+                "<config><plate>"
+                        + "<metadata key=\"plater_id\" value=\"1\"/>"
+                        + "<model_instance><metadata"
+                        + " key=\"object_id\" value=\"2\"/>"
+                        + "</model_instance></plate>"
+                        + "<object id=\"2\"><metadata"
+                        + " value=\"1\" key=\"extruder\"/></object>"
+                        + "</config>");
+        entries.put("Metadata/slice_info.config",
+                "<config><plate>"
+                        + "<filament id=\"1\" used_m=\"10\" used_g=\"30\"/>"
+                        + "</plate></config>");
+        ThreeMfConverter.Summary summary =
+                ThreeMfConverter.analyze(zip(entries));
+        check("1 plateau peint analyse ok", summary.ok);
+        check("1 plateau peint 4 couleurs gardees",
+                summary.filaments.size() == 4
+                        && summary.removedUnusedFilaments.isEmpty());
+        check("1 plateau peint plateau = 4 couleurs",
+                summary.plates.size() == 1
+                        && summary.plates.get(0).usedSourceFilaments
+                                .toString().equals("[1, 2, 3, 4]"));
+    }
+
+    /** Objets séparés sans peinture, 2 plateaux, 2 couleurs. */
+    private static void testSeparateObjectsTwoPlates()
+            throws Exception {
+        Map<String, String> entries = new LinkedHashMap<>();
+        entries.put("[Content_Types].xml", CONTENT_TYPES);
+        entries.put("3D/3dmodel.model", MAIN_MODEL);
+        entries.put("3D/Objects/object_1.model", OBJECT_MODEL);
+        entries.put("Metadata/project_settings.config",
+                multiSettings(2));
+        entries.put("Metadata/model_settings.config",
+                "<config>"
+                        + "<plate><model_instance object_id=\"10\"/>"
+                        + "</plate>"
+                        + "<plate><model_instance object_id=\"11\"/>"
+                        + "</plate>"
+                        + "<object id=\"10\"><metadata key=\"extruder\""
+                        + " value=\"1\"/></object>"
+                        + "<object id=\"11\"><part id=\"1\">"
+                        + "<metadata key=\"extruder\" value=\"2\"/>"
+                        + "</part></object></config>");
+        ThreeMfConverter.Summary summary =
+                ThreeMfConverter.analyze(zip(entries));
+        check("objets separes 2 couleurs", summary.ok
+                && summary.filaments.size() == 2);
+        check("objets separes plateaux [1] et [2]",
+                summary.plates.size() == 2
+                        && summary.plates.get(0).usedSourceFilaments
+                                .toString().equals("[1]")
+                        && summary.plates.get(1).usedSourceFilaments
+                                .toString().equals("[2]"));
+    }
+
+    /**
+     * Multi-plateaux peint attribuable par composants p:path :
+     * plateau 1 base 1 + peinture 2, plateau 2 base 3 +
+     * peinture 4.
+     */
+    private static void testMultiPlatePaintedAttributed()
+            throws Exception {
+        String main = "<?xml version=\"1.0\"?>"
+                + "<model unit=\"millimeter\"><resources>"
+                + "<object id=\"2\" type=\"model\"><components>"
+                + "<component objectid=\"1\""
+                + " p:path=\"/3D/Objects/object_1.model\"/>"
+                + "</components></object>"
+                + "<object id=\"3\" type=\"model\"><components>"
+                + "<component objectid=\"1\""
+                + " p:path=\"/3D/Objects/object_2.model\"/>"
+                + "</components></object></resources><build>"
+                + "<item objectid=\"2\"/><item objectid=\"3\"/>"
+                + "</build></model>";
+        String painted2 = OBJECT_MODEL.replace(
+                "<triangle v1=\"0\" v2=\"1\" v3=\"2\"/>",
+                "<triangle v1=\"0\" v2=\"1\" v3=\"2\""
+                        + " paint_color=\"8\"/>");
+        String painted4 = OBJECT_MODEL.replace(
+                "<triangle v1=\"0\" v2=\"1\" v3=\"2\"/>",
+                "<triangle v1=\"0\" v2=\"1\" v3=\"2\""
+                        + " paint_color=\"1C\"/>");
+        Map<String, String> entries = new LinkedHashMap<>();
+        entries.put("[Content_Types].xml", CONTENT_TYPES);
+        entries.put("3D/3dmodel.model", main);
+        entries.put("3D/Objects/object_1.model", painted2);
+        entries.put("3D/Objects/object_2.model", painted4);
+        entries.put("Metadata/project_settings.config",
+                multiSettings(4));
+        entries.put("Metadata/model_settings.config",
+                "<config>"
+                        + "<plate><model_instance object_id=\"2\"/>"
+                        + "</plate>"
+                        + "<plate><model_instance object_id=\"3\"/>"
+                        + "</plate>"
+                        + "<object id=\"2\"><metadata key=\"extruder\""
+                        + " value=\"1\"/></object>"
+                        + "<object id=\"3\"><metadata key=\"extruder\""
+                        + " value=\"3\"/></object></config>");
+        ThreeMfConverter.Summary summary =
+                ThreeMfConverter.analyze(zip(entries));
+        check("multiplateaux peint 4 couleurs", summary.ok
+                && summary.filaments.size() == 4);
+        check("multiplateaux peint plateaux [1,2] et [3,4]",
+                summary.plates.size() == 2
+                        && summary.plates.get(0).usedSourceFilaments
+                                .toString().equals("[1, 2]")
+                        && summary.plates.get(1).usedSourceFilaments
+                                .toString().equals("[3, 4]"));
+    }
+
+    /**
+     * Multi-plateaux peint non attribuable (ids model_settings
+     * sans correspondance géométrie) : aucune couleur masquée,
+     * usedSourceFilaments vide = toutes affichées.
+     */
+    private static void testMultiPlatePaintedUnknown()
+            throws Exception {
+        String painted = OBJECT_MODEL.replace(
+                "<triangle v1=\"0\" v2=\"1\" v3=\"2\"/>",
+                "<triangle v1=\"0\" v2=\"1\" v3=\"2\""
+                        + " paint_color=\"8\"/>"
+                        + "<triangle v1=\"0\" v2=\"2\" v3=\"3\""
+                        + " paint_color=\"0C\"/>"
+                        + "<triangle v1=\"0\" v2=\"3\" v3=\"1\""
+                        + " paint_color=\"1C\"/>");
+        Map<String, String> entries = new LinkedHashMap<>();
+        entries.put("[Content_Types].xml", CONTENT_TYPES);
+        entries.put("3D/3dmodel.model", MAIN_MODEL);
+        entries.put("3D/Objects/object_1.model", painted);
+        entries.put("Metadata/project_settings.config",
+                multiSettings(4));
+        entries.put("Metadata/model_settings.config",
+                "<config>"
+                        + "<plate><model_instance object_id=\"10\"/>"
+                        + "</plate>"
+                        + "<plate><model_instance object_id=\"11\"/>"
+                        + "</plate>"
+                        + "<object id=\"10\"><metadata key=\"extruder\""
+                        + " value=\"1\"/></object>"
+                        + "<object id=\"11\"><metadata key=\"extruder\""
+                        + " value=\"1\"/></object></config>");
+        ThreeMfConverter.Summary summary =
+                ThreeMfConverter.analyze(zip(entries));
+        check("multiplateaux inconnu 4 couleurs", summary.ok
+                && summary.filaments.size() == 4);
+        check("multiplateaux inconnu aucune couleur masquee",
+                summary.plates.size() == 2
+                        && summary.plates.get(0).usedSourceFilaments
+                                .isEmpty()
+                        && summary.plates.get(1).usedSourceFilaments
+                                .isEmpty());
+    }
+
+    /** Lecture incomplète : objet placé non décrit, garder tout. */
+    private static void testIncompleteKeepsAll() throws Exception {
+        Map<String, String> entries = new LinkedHashMap<>();
+        entries.put("[Content_Types].xml", CONTENT_TYPES);
+        entries.put("3D/3dmodel.model", MAIN_MODEL);
+        entries.put("3D/Objects/object_1.model", OBJECT_MODEL);
+        entries.put("Metadata/project_settings.config",
+                multiSettings(4));
+        entries.put("Metadata/model_settings.config",
+                "<config><plate>"
+                        + "<model_instance object_id=\"99\"/></plate>"
+                        + "<object id=\"10\"><metadata key=\"extruder\""
+                        + " value=\"1\"/></object></config>");
+        ThreeMfConverter.Summary summary =
+                ThreeMfConverter.analyze(zip(entries));
+        check("incomplet garde les 4 couleurs", summary.ok
+                && summary.filaments.size() == 4
+                && summary.removedUnusedFilaments.isEmpty());
     }
 
     private static void check(String label, boolean ok) {

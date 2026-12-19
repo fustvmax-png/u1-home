@@ -293,6 +293,41 @@ final class GcodeThumbnailLogic {
         return fallback;
     }
 
+    /**
+     * Miniatures par plateau : Metadata/plate_N.png -> N-1
+     * (0-based). En flux, chaque PNG plafonné.
+     */
+    static java.util.Map<Integer, byte[]> platePngsFrom3mf(File file) {
+        java.util.Map<Integer, byte[]> plates =
+                new java.util.TreeMap<>();
+        if (file == null || !file.isFile()) {
+            return plates;
+        }
+        try {
+            ZipInputStream zip = new ZipInputStream(
+                    new BufferedInputStream(new FileInputStream(file)));
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                String lower = entry.getName()
+                        .toLowerCase(java.util.Locale.ROOT);
+                java.util.regex.Matcher matcher =
+                        java.util.regex.Pattern.compile(
+                                "metadata/plate_(\\d+)\\.png")
+                                .matcher(lower);
+                if (matcher.matches()) {
+                    int plate = Integer.parseInt(matcher.group(1));
+                    if (plate > 0) {
+                        plates.put(plate - 1, readEntry(zip));
+                    }
+                }
+            }
+            zip.close();
+        } catch (Throwable ignored) {
+            // Miniatures partielles conservées.
+        }
+        return plates;
+    }
+
     private static byte[] readEntry(ZipInputStream zip) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buffer = new byte[16384];

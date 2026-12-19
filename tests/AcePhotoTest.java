@@ -17,6 +17,7 @@ public final class AcePhotoTest {
         ordering();
         touchSimulation();
         labels();
+        inActionOnlyActiveHead();
         dryerCommands();
         overrideJson();
         choices();
@@ -194,6 +195,26 @@ public final class AcePhotoTest {
         check("étiquette couleur inconnue",
                 "2 · PLA · Couleur ?".equals(AcePhotoLogic.spoolLabel(
                         2, "PLA", false, -1, true)));
+    }
+
+    private static void inActionOnlyActiveHead() {
+        // Capture Fabrice : gris chargé T1, vert foncé chargé T4,
+        // impression verte seule (tête active T3 par exemple).
+        check("gris T1 charge pas en action",
+                !AcePhotoLogic.inAction(0, true, 2));
+        check("vert fonce T4 charge pas en action",
+                !AcePhotoLogic.inAction(3, true, 2));
+        check("tete active en action",
+                AcePhotoLogic.inAction(2, true, 2));
+        check("hors impression aucun en action",
+                !AcePhotoLogic.inAction(2, false, 2));
+        check("bobine non chargee jamais en action",
+                !AcePhotoLogic.inAction(-1, true, 2));
+        check("badge T conserve hors action",
+                AcePhotoLogic.spoolLabel(1, "PLA", false, 0)
+                        .startsWith("T1")
+                        && AcePhotoLogic.spoolLabel(4, "PLA", false, 3)
+                                .startsWith("T4"));
     }
 
     private static void dryerCommands() {

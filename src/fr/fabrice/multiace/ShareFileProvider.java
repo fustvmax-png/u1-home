@@ -66,7 +66,7 @@ public class ShareFileProvider extends ContentProvider {
                     || canonicalFile.startsWith(canonicalBase + File.separator
                             + "updates" + File.separator);
             if (!allowed) {
-                throw new FileNotFoundException("Chemin refusé");
+                throw new FileNotFoundException(I18n.t("Chemin refusé"));
             }
         } catch (java.io.IOException e) {
             throw new FileNotFoundException("Chemin illisible");

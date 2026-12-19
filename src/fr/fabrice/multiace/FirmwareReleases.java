@@ -67,11 +67,11 @@ final class FirmwareReleases {
         String kindLabel() {
             switch (kind()) {
                 case DEVELOP:
-                    return "Développement (rolling/develop)";
+                    return I18n.t("Développement (rolling/develop)");
                 case PRERELEASE:
-                    return "Pré-version";
+                    return I18n.t("Pré-version");
                 default:
-                    return "Version stable";
+                    return I18n.t("Version stable");
             }
         }
 

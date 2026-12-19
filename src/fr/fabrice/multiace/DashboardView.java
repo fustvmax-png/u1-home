@@ -143,7 +143,7 @@ final class DashboardView extends LinearLayout {
         // Aperçu caméra.
         FrameLayout cameraCard = new FrameLayout(context);
         cameraCard.setBackground(cardBackground());
-        cameraCard.setContentDescription("Caméra, toucher pour le flux en direct");
+        cameraCard.setContentDescription(I18n.t("Caméra, toucher pour le flux en direct"));
         // Aperçu = flux WebRTC intégré (demande Fabrice v3.2 : les
         // snapshots laggaient). L'ImageView ne sert plus que de repli
         // si le WebRTC échoue.
@@ -163,7 +163,7 @@ final class DashboardView extends LinearLayout {
         cameraImage.setVisibility(GONE);
         cameraCard.addView(cameraImage, cameraParams);
         cameraBadge = new TextView(context);
-        cameraBadge.setText("● IMPRESSION");
+        cameraBadge.setText(I18n.t("● IMPRESSION"));
         cameraBadge.setTextColor(Color.WHITE);
         cameraBadge.setTextSize(11);
         cameraBadge.setTypeface(Typeface.DEFAULT_BOLD);
@@ -202,7 +202,7 @@ final class DashboardView extends LinearLayout {
         View cameraTapOverlay = new View(context);
         cameraTapOverlay.setClickable(true);
         cameraTapOverlay.setContentDescription(
-                "Caméra, toucher pour le flux en direct");
+                I18n.t("Caméra, toucher pour le flux en direct"));
         cameraTapOverlay.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) {
                 if (listener != null) {
@@ -225,7 +225,7 @@ final class DashboardView extends LinearLayout {
         photoBg.setCornerRadius(dp(10));
         photoButton.setBackground(photoBg);
         photoButton.setPadding(dp(14), dp(6), dp(14), dp(6));
-        photoButton.setContentDescription("Prendre une photo de la caméra");
+        photoButton.setContentDescription(I18n.t("Prendre une photo de la caméra"));
         photoButton.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) {
                 if (listener != null) {
@@ -242,7 +242,7 @@ final class DashboardView extends LinearLayout {
 
         // Impression en cours / état du job.
         LinearLayout printCard = card();
-        printTitle = sectionTitle("Impression");
+        printTitle = sectionTitle(I18n.t("Impression"));
         printCard.addView(printTitle);
         printFile = new TextView(context);
         printFile.setTextColor(COLOR_TEXT);
@@ -254,10 +254,10 @@ final class DashboardView extends LinearLayout {
 
         LinearLayout timesRow = new LinearLayout(context);
         timesRow.setOrientation(HORIZONTAL);
-        remainingText = bigValue(timesRow, "Temps restant");
-        layerText = bigValue(timesRow, "Couche");
-        finishText = bigValue(timesRow, "Fin estimée");
-        elapsedText = bigValue(timesRow, "Écoulé");
+        remainingText = bigValue(timesRow, I18n.t("Temps restant"));
+        layerText = bigValue(timesRow, I18n.t("Couche"));
+        finishText = bigValue(timesRow, I18n.t("Fin estimée"));
+        elapsedText = bigValue(timesRow, I18n.t("Écoulé"));
         printCard.addView(timesRow);
 
         LinearLayout progressRow = new LinearLayout(context);
@@ -299,7 +299,7 @@ final class DashboardView extends LinearLayout {
         printButtons.addView(pauseButton, new LayoutParams(0,
                 LayoutParams.WRAP_CONTENT, 1f));
         cancelButton = new Button(context);
-        cancelButton.setText("Annuler");
+        cancelButton.setText(I18n.t("Annuler"));
         cancelButton.setAllCaps(false);
         cancelButton.setTextColor(Color.WHITE);
         cancelButton.setBackground(rounded(Color.rgb(90, 32, 32), 12));
@@ -321,7 +321,7 @@ final class DashboardView extends LinearLayout {
         // par Fabrice) : vraie tête U1 dessinée, tube recoloré à la
         // couleur de la bobine, bandeau couleur, tête active
         // entourée orange. Toucher = panneau filament existant.
-        addView(sectionTitlePadded("Têtes d'outil"));
+        addView(sectionTitlePadded(I18n.t("Têtes d'outil")));
         LinearLayout toolsRow = new LinearLayout(context);
         toolsRow.setOrientation(HORIZONTAL);
         for (int i = 0; i < 4; i++) {
@@ -332,8 +332,8 @@ final class DashboardView extends LinearLayout {
             toolCardBg[i] = cardBackground();
             tool.setBackground(toolCardBg[i]);
             tool.setClickable(true);
-            tool.setContentDescription("Tête T" + (i + 1)
-                    + ", toucher pour le filament");
+            tool.setContentDescription(I18n.t("Tête T") + (i + 1)
+                    + I18n.t(", toucher pour le filament"));
             final int headIndex = i;
             tool.setOnClickListener(new OnClickListener() {
                 @Override public void onClick(View v) {
@@ -395,7 +395,7 @@ final class DashboardView extends LinearLayout {
             toolDot[i].setVisibility(GONE);
             materialRow.addView(toolDot[i], new LayoutParams(dp(12), dp(12)));
             toolMaterial[i] = new TextView(context);
-            toolMaterial[i].setText("Couleur ?");
+            toolMaterial[i].setText(I18n.t("Couleur ?"));
             toolMaterial[i].setTextColor(COLOR_MUTED);
             toolMaterial[i].setTextSize(11);
             toolMaterial[i].setSingleLine(true);
@@ -418,14 +418,14 @@ final class DashboardView extends LinearLayout {
 
         // Températures.
         LinearLayout tempCard = card();
-        tempCard.addView(sectionTitle("Températures"));
+        tempCard.addView(sectionTitle(I18n.t("Températures")));
         nozzleTemp = tempRow(tempCard, "Buse active");
-        bedTemp = tempRow(tempCard, "Plateau");
+        bedTemp = tempRow(tempCard, I18n.t("Plateau"));
         chamberRow = new LinearLayout(context);
         chamberRow.setOrientation(HORIZONTAL);
         chamberRow.setPadding(0, dp(7), 0, dp(2));
         TextView chamberLabel = new TextView(context);
-        chamberLabel.setText("Cavité");
+        chamberLabel.setText(I18n.t("Cavité"));
         chamberLabel.setTextColor(COLOR_MUTED);
         chamberLabel.setTextSize(14);
         chamberRow.addView(chamberLabel,
@@ -441,7 +441,7 @@ final class DashboardView extends LinearLayout {
         addCard(tempCard);
 
         // Écran miroir intégré (tactile fonctionnel, comme l'onglet Écran).
-        addView(sectionTitlePadded("Écran de l'imprimante"));
+        addView(sectionTitlePadded(I18n.t("Écran de l'imprimante")));
         LinearLayout mirrorCard = card();
         mirrorCard.setPadding(dp(6), dp(6), dp(6), dp(2));
         mirrorView = new RemoteScreenView(context, true);
@@ -451,7 +451,7 @@ final class DashboardView extends LinearLayout {
 
         // Contrôles rapides (lumière, ventilateurs, températures),
         // injectés par MainActivity.
-        addView(sectionTitlePadded("Contrôles rapides"));
+        addView(sectionTitlePadded(I18n.t("Contrôles rapides")));
         quickControlsSlot = new LinearLayout(context);
         quickControlsSlot.setOrientation(VERTICAL);
         addView(quickControlsSlot, new LayoutParams(
@@ -459,7 +459,7 @@ final class DashboardView extends LinearLayout {
 
         // Arrêt d'urgence.
         emergencyButton = new Button(context);
-        emergencyButton.setText("ARRÊT D'URGENCE");
+        emergencyButton.setText(I18n.t("ARRÊT D'URGENCE"));
         emergencyButton.setAllCaps(false);
         emergencyButton.setTextColor(Color.WHITE);
         emergencyButton.setTextSize(16);
@@ -536,10 +536,10 @@ final class DashboardView extends LinearLayout {
         if (!isOnline || lastStatus == null) {
             stateText.setText("Hors ligne");
             stateText.setTextColor(COLOR_RED);
-            printTitle.setText("Imprimante injoignable");
+            printTitle.setText(I18n.t("Imprimante injoignable"));
             printFile.setText(offlineDetail == null
-                    ? "Vérifie qu'elle est allumée et que le téléphone est sur "
-                    + "le même Wi-Fi (ou Tailscale connecté)."
+                    ? I18n.t("Vérifie qu'elle est allumée et que le téléphone est sur ")
+                    + I18n.t("le même Wi-Fi (ou Tailscale connecté).")
                     : offlineDetail);
             remainingText.setText("—");
             layerText.setText("—");
@@ -561,28 +561,28 @@ final class DashboardView extends LinearLayout {
 
         if (s.isActiveJob()) {
             printTitle.setText(s.isPaused()
-                    ? "Impression en pause" : "Impression en cours");
-            printFile.setText(s.filename.isEmpty() ? "Fichier inconnu" : s.filename);
+                    ? I18n.t("Impression en pause") : I18n.t("Impression en cours"));
+            printFile.setText(s.filename.isEmpty() ? I18n.t("Fichier inconnu") : s.filename);
             layerText.setText(s.currentLayer >= 0
                     ? s.currentLayer + (s.totalLayer > 0 ? " / " + s.totalLayer : "")
                     : "—");
             renderTimes(System.currentTimeMillis());
-            pauseButton.setText(s.isPaused() ? "Reprendre" : "Pause");
+            pauseButton.setText(s.isPaused() ? I18n.t("Reprendre") : "Pause");
         } else {
-            printTitle.setText("complete".equals(s.state) ? "Impression terminée"
-                    : "cancelled".equals(s.state) ? "Impression annulée"
-                    : "error".equals(s.state) ? "Erreur d'impression"
-                    : "Prête");
+            printTitle.setText("complete".equals(s.state) ? I18n.t("Impression terminée")
+                    : "cancelled".equals(s.state) ? I18n.t("Impression annulée")
+                    : "error".equals(s.state) ? I18n.t("Erreur d'impression")
+                    : I18n.t("Prête"));
             printFile.setText(s.filename.isEmpty()
-                    ? "Aucune impression en cours."
-                    : "Dernier fichier : " + s.filename);
+                    ? I18n.t("Aucune impression en cours.")
+                    : I18n.t("Dernier fichier : ") + s.filename);
             layerText.setText(s.currentLayer >= 0 && s.totalLayer > 0
                     ? s.currentLayer + " / " + s.totalLayer : "—");
             renderTimes(System.currentTimeMillis());
         }
 
         for (int i = 0; i < 4; i++) {
-            boolean active = i == s.activeToolhead;
+            boolean active = s.isActiveJob() && i == s.activeToolhead;
             String temperature;
             String material;
             int dotColor;
@@ -600,7 +600,7 @@ final class DashboardView extends LinearLayout {
                         tool.material, state, empty);
             } else {
                 temperature = "\u2014";
-                material = "Couleur ?";
+                material = I18n.t("Couleur ?");
                 dotColor = 0;
                 empty = false;
             }

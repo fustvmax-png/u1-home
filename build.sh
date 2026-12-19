@@ -59,7 +59,7 @@ if [ ! -f "$KEYSTORE" ]; then
         -alias "$KEY_ALIAS" \
         -keyalg RSA -keysize 2048 -validity 10000 \
         -storepass "$KEYSTORE_PASS" -keypass "$KEYSTORE_PASS" \
-        -dname "CN=U1 Home, OU=Personnel, O=U1 Home, C=FR"
+        -dname "CN=Fabrice MultiACE, OU=Personnel, O=Fabrice, C=FR"
 fi
 
 BUILD_DIR="$PROJECT_DIR/build"
@@ -67,14 +67,24 @@ rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/compiled" "$BUILD_DIR/gen" "$BUILD_DIR/classes" "$BUILD_DIR/dex"
 mkdir -p "$(dirname "$OUTPUT_APK")"
 
+# Langue par défaut de l'APK (v10.2) : fr (défaut) ou en.
+U1HOME_DEFAULT_LANG="${U1HOME_DEFAULT_LANG:-fr}"
+case "$U1HOME_DEFAULT_LANG" in
+    fr|en) ;;
+    *) echo "U1HOME_DEFAULT_LANG doit valoir fr ou en" >&2; exit 1 ;;
+esac
+sed "s/__U1HOME_DEFAULT_LANG__/$U1HOME_DEFAULT_LANG/" \
+    "$PROJECT_DIR/AndroidManifest.xml" > "$BUILD_DIR/AndroidManifest.xml"
+echo "Langue par défaut de l'APK : $U1HOME_DEFAULT_LANG"
+
 echo "Compilation des ressources…"
 "$BUILD_TOOLS/aapt2" compile --dir "$PROJECT_DIR/res" -o "$BUILD_DIR/compiled/res.zip"
 "$BUILD_TOOLS/aapt2" link \
     -I "$PLATFORM_JAR" \
-    --manifest "$PROJECT_DIR/AndroidManifest.xml" \
+    --manifest "$BUILD_DIR/AndroidManifest.xml" \
     --java "$BUILD_DIR/gen" \
     --min-sdk-version 26 --target-sdk-version 35 \
-    --version-code 47 --version-name 10.1 \
+    --version-code 54 --version-name 10.2 \
     -A "$PROJECT_DIR/assets" \
     -o "$BUILD_DIR/unsigned.apk" \
     "$BUILD_DIR/compiled/res.zip"

@@ -37,6 +37,8 @@ final class GcodePreviewView extends View {
     private final double[] projB = new double[3];
     private final Path platePath = new Path();
     private GcodePreviewLogic.Preview preview;
+    /** Couleurs des bobines sélectionnées, par outil (v10.2). */
+    private int[] toolColorOverrides;
     private int[] prefixCounts = new int[0];
     private int layerIndex;
 
@@ -51,8 +53,8 @@ final class GcodePreviewView extends View {
         super(context);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
-        setContentDescription("Aperçu 3D du fichier tranché : "
-                + "glisse pour tourner, pince pour zoomer");
+        setContentDescription(I18n.t("Aperçu 3D du fichier tranché : ")
+                + I18n.t("glisse pour tourner, pince pour zoomer"));
         scaleDetector = new ScaleGestureDetector(context,
                 new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                     @Override
@@ -88,6 +90,11 @@ final class GcodePreviewView extends View {
                 prefixCounts[i] = sum;
             }
         }
+        invalidate();
+    }
+
+    void setToolColorOverrides(int[] colors) {
+        toolColorOverrides = colors;
         invalidate();
     }
 
@@ -175,6 +182,11 @@ final class GcodePreviewView extends View {
     }
 
     private int toolColor(int tool) {
+        if (toolColorOverrides != null && tool >= 0
+                && tool < toolColorOverrides.length
+                && toolColorOverrides[tool] >= 0) {
+            return 0xFF000000 | toolColorOverrides[tool];
+        }
         if (preview != null && tool < preview.filamentColors.size()) {
             try {
                 return Color.parseColor(preview.filamentColors.get(tool));
@@ -278,7 +290,7 @@ final class GcodePreviewView extends View {
             paint.setColor(Color.rgb(160, 166, 178));
             paint.setTextSize(size * 0.045f);
             paint.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText("Aperçu en préparation…", center,
+            canvas.drawText(I18n.t("Aperçu en préparation…"), center,
                     center, paint);
             return;
         }

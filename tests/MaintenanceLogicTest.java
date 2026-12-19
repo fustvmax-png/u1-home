@@ -19,6 +19,7 @@ public final class MaintenanceLogicTest {
         totals();
         serialization();
         deletedHistoryCompensation();
+        stablePersistence();
         System.out.println(checks + " vérifications, " + failures + " échec(s)");
         if (failures > 0) {
             System.exit(1);
@@ -233,6 +234,99 @@ public final class MaintenanceLogicTest {
                 && old.deletedHistoryCount == 0
                 && old.deletedHistoryUids.isEmpty()
                 && old.manualAdjustHours == 0);
+    }
+
+
+    /**
+     * 10.2 : compteurs/rappels remis à zéro à chaque mise à
+     * jour. Clé stable par hôte, migration/fusion des anciennes
+     * clés, jamais de réinitialisation du dernier « Fait ».
+     */
+    private static void stablePersistence() {
+        check("clé stable même hôte",
+                MaintenanceLogic.stableKeyForHost("192.168.1.50")
+                        .equals(MaintenanceLogic
+                                .stableKeyForHost(" 192.168.1.50 ")));
+        check("clé stable casse hôte",
+                MaintenanceLogic.stableKeyForHost("Imprimante.LOCAL")
+                        .equals(MaintenanceLogic
+                                .stableKeyForHost("imprimante.local")));
+        check("clés différentes hôtes différents",
+                !MaintenanceLogic.stableKeyForHost("192.168.1.50")
+                        .equals(MaintenanceLogic
+                                .stableKeyForHost("100.64.0.10")));
+        check("hôte vide clé défaut",
+                "maintenance_v2_default".equals(
+                        MaintenanceLogic.stableKeyForHost("")));
+
+        // Ancien état riche (ancienne clé) contre défaut frais
+        // créé après mise à jour : le riche gagne.
+        MaintenanceLogic.State rich = MaintenanceLogic.defaultState(1000);
+        rich.cachedTotalHours = 321.5;
+        rich.cachedPrintCount = 87;
+        rich.countersUpdatedAtMillis = 5000;
+        MaintenanceLogic.markDone(rich, rich.reminders.get(0),
+                300, 4000);
+        MaintenanceLogic.recordDeletedHistory(rich, "uid1", 7200, 1000);
+        rich.manualAdjustHours = 12.5;
+        rich.manualAdjustCount = 5;
+        MaintenanceLogic.State fresh =
+                MaintenanceLogic.defaultState(9999);
+        check("défaut frais détecté",
+                MaintenanceLogic.isFreshDefault(fresh));
+        check("état riche pas frais",
+                !MaintenanceLogic.isFreshDefault(rich));
+        check("riche plus lourd que frais",
+                MaintenanceLogic.stateScore(rich)
+                        > MaintenanceLogic.stateScore(fresh));
+
+        // Fusion : dernier Fait, journal, compteurs, manuel et
+        // suppressions survivent des deux côtés.
+        MaintenanceLogic.State newer = MaintenanceLogic.defaultState(2000);
+        newer.cachedTotalHours = 330;
+        newer.cachedPrintCount = 90;
+        newer.countersUpdatedAtMillis = 6000;
+        MaintenanceLogic.markDone(newer, newer.reminders.get(1),
+                325, 5500);
+        MaintenanceLogic.State merged =
+                MaintenanceLogic.mergeStates(fresh, rich);
+        merged = MaintenanceLogic.mergeStates(merged, newer);
+        check("fusion garde journal complet",
+                merged.journal.size() == 2);
+        check("fusion garde dernier Fait plateau",
+                merged.reminders.get(0).hoursAtLastDone == 300
+                        && merged.reminders.get(0).lastDoneAtMillis
+                                == 4000);
+        check("fusion garde dernier Fait buses",
+                merged.reminders.get(1).hoursAtLastDone == 325);
+        check("fusion compteurs au maximum",
+                merged.cachedTotalHours == 330
+                        && merged.cachedPrintCount == 90);
+        check("fusion garde manuel et suppressions",
+                merged.manualAdjustHours == 12.5
+                        && merged.manualAdjustCount == 5
+                        && merged.deletedHistoryUids.contains("uid1"));
+        check("fusion idempotente",
+                MaintenanceLogic.mergeStates(merged, rich)
+                        .journal.size() == 2);
+        check("progression non réinitialisée après fusion",
+                MaintenanceLogic.progressSinceDone(
+                        merged.reminders.get(0), 330, 7000) == 30);
+
+        // État corrompu/vide mais compteurs connus : rappels
+        // recréés calés sur le total, pas remis à zéro.
+        MaintenanceLogic.State broken = MaintenanceLogic.deserialize(
+                "C|321.5|87|999");
+        broken = MaintenanceLogic.ensureReminders(broken, 12345);
+        check("rappels recréés si absents",
+                broken.reminders.size() == 3);
+        check("rappels calés sur total connu",
+                broken.reminders.get(0).hoursAtLastDone == 321.5);
+        MaintenanceLogic.State intact =
+                MaintenanceLogic.ensureReminders(rich, 99999);
+        check("état intact non réinitialisé",
+                intact.reminders.get(0).hoursAtLastDone == 300
+                        && intact.journal.size() == 1);
     }
 
     private static void check(String label, boolean condition) {

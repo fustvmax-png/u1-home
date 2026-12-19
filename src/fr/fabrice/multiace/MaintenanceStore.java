@@ -5,6 +5,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -39,34 +40,195 @@ final class MaintenanceStore {
         return PREF_PREFIX + (profileId == null ? "default" : profileId);
     }
 
-    /** État du profil, créé avec les rappels par défaut si absent. */
+    private static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences(
+                ServerConfig.PREFS, Context.MODE_PRIVATE);
+    }
+
+    /**
+     * Clé canonique stable de l'imprimante : alias par id de
+     * profil d'abord, puis par hôte, sinon clé d'hôte. Les alias
+     * sont persistés (commit) pour qu'un profil recréé ou une
+     * adresse changée (locale <-> Tailscale) retrouve le même
+     * état après une mise à jour, sans remise à zéro.
+     */
+    private static String canonicalKey(Context context,
+                                       PrinterProfiles.Profile profile) {
+        SharedPreferences prefs = prefs(context);
+        String profileId = profile == null ? null : profile.id;
+        String host = profile == null ? ""
+                : AddressParser.hostOf(profile.url);
+        String byProfile = profileId == null || profileId.isEmpty()
+                ? null : prefs.getString(
+                        "maintenance_alias_profile_" + profileId, null);
+        String byHost = host.isEmpty() ? null : prefs.getString(
+                "maintenance_alias_host_"
+                        + MaintenanceLogic.stableKeyForHost(host), null);
+        String canonical = byProfile != null ? byProfile
+                : byHost != null ? byHost
+                : MaintenanceLogic.stableKeyForHost(host);
+        SharedPreferences.Editor editor = prefs.edit();
+        boolean dirty = false;
+        if (profileId != null && !profileId.isEmpty()
+                && !canonical.equals(byProfile)) {
+            editor.putString(
+                    "maintenance_alias_profile_" + profileId, canonical);
+            dirty = true;
+        }
+        if (!host.isEmpty() && !canonical.equals(byHost)) {
+            editor.putString("maintenance_alias_host_"
+                    + MaintenanceLogic.stableKeyForHost(host), canonical);
+            dirty = true;
+        }
+        if (dirty) {
+            editor.commit();
+        }
+        return canonical;
+    }
+
+    private static PrinterProfiles.Profile profileById(
+            Context context, String profileId) {
+        if (profileId != null) {
+            for (PrinterProfiles.Profile profile
+                    : PrinterProfiles.load(context)) {
+                if (profileId.equals(profile.id)) {
+                    return profile;
+                }
+            }
+        }
+        return PrinterProfiles.active(context);
+    }
+
+    /**
+     * État de l'imprimante, migré depuis les anciennes clés
+     * (maintenance_<idProfil>, maintenance_default, orphelines
+     * si un seul profil) et fusionné sans rien réinitialiser.
+     * Un état par défaut frais ne remplace jamais un état riche
+     * retrouvé sous une ancienne clé.
+     */
+    static synchronized MaintenanceLogic.State load(
+            Context context, PrinterProfiles.Profile profile) {
+        SharedPreferences prefs = prefs(context);
+        String canonical = canonicalKey(context, profile);
+        String canonicalText = prefs.getString(canonical, null);
+        MaintenanceLogic.State state = canonicalText == null
+                ? null : MaintenanceLogic.deserialize(canonicalText);
+
+        List<String> legacyKeys = new ArrayList<>();
+        if (profile != null && profile.id != null
+                && !profile.id.isEmpty()) {
+            legacyKeys.add(prefKey(profile.id));
+        }
+        legacyKeys.add(prefKey(null));
+        // Clés orphelines d'anciens profils : adoptées seulement
+        // s'il n'y a qu'un profil, pour ne pas voler l'état
+        // d'une autre imprimante encore configurée.
+        if (PrinterProfiles.load(context).size() <= 1) {
+            java.util.Set<String> currentIds = new java.util.HashSet<>();
+            for (PrinterProfiles.Profile current
+                    : PrinterProfiles.load(context)) {
+                currentIds.add(prefKey(current.id));
+            }
+            for (String key : prefs.getAll().keySet()) {
+                if (key.startsWith(PREF_PREFIX)
+                        && !key.startsWith("maintenance_v2_")
+                        && !key.startsWith("maintenance_alias_")
+                        && !currentIds.contains(key)
+                        && !legacyKeys.contains(key)) {
+                    legacyKeys.add(key);
+                }
+            }
+        }
+        boolean migrated = false;
+        for (String legacyKey : legacyKeys) {
+            if (legacyKey.equals(canonical)) {
+                continue;
+            }
+            String text = prefs.getString(legacyKey, null);
+            if (text == null || text.trim().isEmpty()) {
+                continue;
+            }
+            MaintenanceLogic.State legacy =
+                    MaintenanceLogic.deserialize(text);
+            if (state == null
+                    || MaintenanceLogic.isFreshDefault(state)) {
+                if (state == null
+                        || MaintenanceLogic.stateScore(legacy)
+                                > MaintenanceLogic.stateScore(state)) {
+                    state = legacy;
+                    migrated = true;
+                }
+            } else if (!MaintenanceLogic.isFreshDefault(legacy)) {
+                MaintenanceLogic.State merged =
+                        MaintenanceLogic.mergeStates(state, legacy);
+                if (MaintenanceLogic.stateScore(merged)
+                        > MaintenanceLogic.stateScore(state)) {
+                    state = merged;
+                    migrated = true;
+                }
+            }
+        }
+        if (state == null) {
+            state = MaintenanceLogic.defaultState(
+                    System.currentTimeMillis());
+            migrated = true;
+        }
+        state = MaintenanceLogic.ensureReminders(
+                state, System.currentTimeMillis());
+        if (migrated || canonicalText == null) {
+            writeState(context, profile, canonical, state);
+        }
+        return state;
+    }
+
+    /** Compatibilité : retrouve le profil par id, sinon l'actif. */
     static synchronized MaintenanceLogic.State load(Context context,
                                                     String profileId) {
-        String text = context.getSharedPreferences(
-                ServerConfig.PREFS, Context.MODE_PRIVATE)
-                .getString(prefKey(profileId), null);
-        if (text == null) {
-            MaintenanceLogic.State state =
-                    MaintenanceLogic.defaultState(System.currentTimeMillis());
-            save(context, profileId, state);
-            return state;
+        return load(context, profileById(context, profileId));
+    }
+
+    private static void writeState(Context context,
+                                   PrinterProfiles.Profile profile,
+                                   String canonical,
+                                   MaintenanceLogic.State state) {
+        // Commit synchrone : un « Fait » ou un ajustement ne doit
+        // pas se perdre si l'app est mise à jour juste après.
+        // Miroir sous l'ancienne clé du profil pour un retour à
+        // une version précédente.
+        SharedPreferences.Editor editor = prefs(context).edit()
+                .putString(canonical,
+                        MaintenanceLogic.serialize(state));
+        if (profile != null && profile.id != null
+                && !profile.id.isEmpty()) {
+            editor.putString(prefKey(profile.id),
+                    MaintenanceLogic.serialize(state));
         }
-        return MaintenanceLogic.deserialize(text);
+        editor.commit();
+    }
+
+    static synchronized void save(Context context,
+                                  PrinterProfiles.Profile profile,
+                                  MaintenanceLogic.State state) {
+        writeState(context, profile,
+                canonicalKey(context, profile), state);
     }
 
     static synchronized void save(Context context, String profileId,
                                   MaintenanceLogic.State state) {
-        context.getSharedPreferences(ServerConfig.PREFS, Context.MODE_PRIVATE)
-                .edit().putString(prefKey(profileId),
-                        MaintenanceLogic.serialize(state)).apply();
+        save(context, profileById(context, profileId), state);
     }
 
     /** Écriture synchrone (suppression d'historique : atomique). */
-    static synchronized void saveCommit(Context context, String profileId,
+    static synchronized void saveCommit(
+            Context context, PrinterProfiles.Profile profile,
+            MaintenanceLogic.State state) {
+        save(context, profile, state);
+    }
+
+    static synchronized void saveCommit(Context context,
+                                        String profileId,
                                         MaintenanceLogic.State state) {
-        context.getSharedPreferences(ServerConfig.PREFS, Context.MODE_PRIVATE)
-                .edit().putString(prefKey(profileId),
-                        MaintenanceLogic.serialize(state)).commit();
+        save(context, profileById(context, profileId), state);
     }
 
     /**
@@ -76,17 +238,24 @@ final class MaintenanceStore {
      * À n'appeler QUE si le DELETE a réussi.
      */
     static synchronized boolean recordDeletedHistory(
-            Context context, String profileId, HistoryParser.Job job) {
+            Context context, PrinterProfiles.Profile profile,
+            HistoryParser.Job job) {
         if (job == null) {
             return false;
         }
-        MaintenanceLogic.State state = load(context, profileId);
+        MaintenanceLogic.State state = load(context, profile);
         boolean added = MaintenanceLogic.recordDeletedHistory(state,
                 job.jobId, job.durationSeconds(), job.filamentUsedMm);
         if (added) {
-            saveCommit(context, profileId, state);
+            saveCommit(context, profile, state);
         }
         return added;
+    }
+
+    static synchronized boolean recordDeletedHistory(
+            Context context, String profileId, HistoryParser.Job job) {
+        return recordDeletedHistory(
+                context, profileById(context, profileId), job);
     }
 
     /**
@@ -107,7 +276,7 @@ final class MaintenanceStore {
             String json = httpGet(url);
             List<HistoryParser.Job> jobs = HistoryParser.parse(json);
             synchronized (MaintenanceStore.class) {
-                MaintenanceLogic.State state = load(context, profile.id);
+                MaintenanceLogic.State state = load(context, profile);
                 // Entrées déjà supprimées depuis l'app encore
                 // listées (course refresh/suppression) : exclues de
                 // la somme brute, elles sont dans la compensation.
@@ -134,7 +303,7 @@ final class MaintenanceStore {
                         }
                     }
                 }
-                save(context, profile.id, state);
+                save(context, profile, state);
             }
             checkDueNotifications(context);
             return true;
@@ -157,7 +326,7 @@ final class MaintenanceStore {
             }
             List<MaintenanceLogic.Reminder> due;
             synchronized (MaintenanceStore.class) {
-                MaintenanceLogic.State state = load(context, profile.id);
+                MaintenanceLogic.State state = load(context, profile);
                 due = MaintenanceLogic.dueToNotify(state,
                         state.cachedTotalHours, System.currentTimeMillis());
                 if (due.isEmpty()) {
@@ -166,7 +335,7 @@ final class MaintenanceStore {
                 for (MaintenanceLogic.Reminder reminder : due) {
                     reminder.notified = true;
                 }
-                save(context, profile.id, state);
+                save(context, profile, state);
             }
             PrintMonitorService.ensureChannels(context);
             Intent intent = new Intent(context, MainActivity.class);
@@ -184,12 +353,12 @@ final class MaintenanceStore {
                                 MaintenanceLogic.thresholdLabel(reminder))
                         .append(")");
             }
-            text.append("\nPlus → Entretien, bouton « Fait » quand c'est fait.");
+            text.append(I18n.t("\nPlus → Entretien, bouton « Fait » quand c'est fait."));
             Notification notification = new Notification.Builder(
                     context, PrintMonitorService.CHANNEL_EVENTS)
                     .setSmallIcon(R.drawable.ic_nav_home)
                     .setContentTitle(due.size() == 1
-                            ? "Entretien à faire" : "Entretiens à faire")
+                            ? I18n.t("Entretien à faire") : I18n.t("Entretiens à faire"))
                     .setContentText(text.toString())
                     .setStyle(new Notification.BigTextStyle()
                             .bigText(text.toString()))
@@ -225,7 +394,7 @@ final class MaintenanceStore {
             while ((read = input.read(buffer)) != -1) {
                 total += read;
                 if (total > 4 * 1024 * 1024) {
-                    throw new IllegalStateException("Réponse trop grande");
+                    throw new IllegalStateException(I18n.t("Réponse trop grande"));
                 }
                 output.write(buffer, 0, read);
             }

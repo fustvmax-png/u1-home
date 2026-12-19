@@ -102,7 +102,7 @@ final class HistoryParser {
         Object root = MiniJson.parse(json);
         List<Object> entries = extractJobs(root);
         if (entries == null) {
-            throw new IllegalArgumentException("historique: forme inattendue");
+            throw new IllegalArgumentException(I18n.t("historique: forme inattendue"));
         }
         List<Job> jobs = new ArrayList<>();
         for (Object entry : entries) {
@@ -262,35 +262,35 @@ final class HistoryParser {
     /** Statuts Moonraker traduits ; inconnu = brut, vide = « Inconnu ». */
     static String statusLabel(String status) {
         if (status == null || status.trim().isEmpty()) {
-            return "Inconnu";
+            return I18n.t("Inconnu");
         }
         String normalized = status.trim().toLowerCase(java.util.Locale.ROOT);
         if ("completed".equals(normalized) || "complete".equals(normalized)) {
-            return "Terminée";
+            return I18n.t("Terminée");
         }
         if ("cancelled".equals(normalized) || "canceled".equals(normalized)) {
-            return "Annulée";
+            return I18n.t("Annulée");
         }
         if ("error".equals(normalized)) {
-            return "Erreur";
+            return I18n.t("Erreur");
         }
         if ("in_progress".equals(normalized) || "printing".equals(normalized)) {
-            return "En cours";
+            return I18n.t("En cours");
         }
         if ("paused".equals(normalized)) {
-            return "En pause";
+            return I18n.t("En pause");
         }
         if ("standby".equals(normalized)) {
-            return "En attente";
+            return I18n.t("En attente");
         }
         if ("klippy_shutdown".equals(normalized)) {
-            return "Interrompue (arrêt Klippy)";
+            return I18n.t("Interrompue (arrêt Klippy)");
         }
         if ("klippy_disconnect".equals(normalized)) {
-            return "Interrompue (déconnexion)";
+            return I18n.t("Interrompue (déconnexion)");
         }
         if ("server_exit".equals(normalized)) {
-            return "Interrompue (serveur arrêté)";
+            return I18n.t("Interrompue (serveur arrêté)");
         }
         return status.trim();
     }

@@ -67,21 +67,21 @@ final class MediaView extends ScrollView {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         TextView title = new TextView(context);
-        title.setText("Photos et timelapses");
+        title.setText(I18n.t("Photos et timelapses"));
         title.setTextColor(COLOR_TEXT);
         title.setTextSize(20);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         content.addView(title);
 
-        TextView intro = mutedText("La photo enregistre l'image de la caméra "
-                + "dans ta galerie (album U1 Home) et peut être "
-                + "partagée. Le timelapse capture une image pendant "
-                + "l'impression et assemble une vidéo MP4 à la fin, "
-                + "copiée dans la galerie (Movies/U1 Home).");
+        TextView intro = mutedText(I18n.t("La photo enregistre l'image de la caméra ")
+                + I18n.t("dans ta galerie (album U1 Home) et peut être ")
+                + I18n.t("partagée. Le timelapse capture une image pendant ")
+                + I18n.t("l'impression et assemble une vidéo MP4 à la fin, ")
+                + I18n.t("copiée dans la galerie (Movies/U1 Home)."));
         intro.setPadding(0, dp(8), 0, dp(4));
         content.addView(intro);
 
-        Button photoButton = primaryButton("Prendre une photo");
+        Button photoButton = primaryButton(I18n.t("Prendre une photo"));
         photoButton.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) {
                 if (listener != null) {
@@ -96,7 +96,7 @@ final class MediaView extends ScrollView {
 
         LinearLayout settingsCard = card();
         timelapseSwitch = new Switch(context);
-        timelapseSwitch.setText("Timelapse automatique");
+        timelapseSwitch.setText(I18n.t("Timelapse automatique"));
         timelapseSwitch.setTextColor(COLOR_TEXT);
         timelapseSwitch.setTextSize(15);
         timelapseSwitch.setChecked(TimelapseManager.isEnabled(context));
@@ -109,9 +109,9 @@ final class MediaView extends ScrollView {
                             PrintMonitorService.startIfEnabled(getContext());
                         }
                         Toast.makeText(getContext(), checked
-                                        ? "Timelapse activé : capture pendant "
-                                                + "les impressions."
-                                        : "Timelapse désactivé.",
+                                        ? I18n.t("Timelapse activé : capture pendant ")
+                                                + I18n.t("les impressions.")
+                                        : I18n.t("Timelapse désactivé."),
                                 Toast.LENGTH_LONG).show();
                     }
                 });
@@ -126,14 +126,14 @@ final class MediaView extends ScrollView {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         intervalParams.topMargin = dp(8);
         settingsCard.addView(intervalButton, intervalParams);
-        TextView limits = mutedText("Le téléphone doit rester joignable à "
-                + "l'imprimante pendant l'impression (même Wi-Fi ou "
-                + "Tailscale connecté). Une notification discrète de "
-                + "surveillance reste affichée ; Android peut limiter "
-                + "ce service à environ 6 h par jour, relancé à "
-                + "l'ouverture de l'application. Plafond "
-                + TimelapsePolicy.MAX_FRAMES + " images par impression, "
-                + "images temporaires supprimées après assemblage.");
+        TextView limits = mutedText(I18n.t("Le téléphone doit rester joignable à ")
+                + I18n.t("l'imprimante pendant l'impression (même Wi-Fi ou ")
+                + I18n.t("Tailscale connecté). Une notification discrète de ")
+                + I18n.t("surveillance reste affichée ; Android peut limiter ")
+                + I18n.t("ce service à environ 6 h par jour, relancé à ")
+                + I18n.t("l'ouverture de l'application. Plafond ")
+                + TimelapsePolicy.MAX_FRAMES + I18n.t(" images par impression, ")
+                + I18n.t("images temporaires supprimées après assemblage."));
         limits.setTextSize(12);
         limits.setPadding(0, dp(8), 0, 0);
         settingsCard.addView(limits);
@@ -163,9 +163,9 @@ final class MediaView extends ScrollView {
         List<TimelapseManager.Session> sessions =
                 TimelapseManager.listSessions(getContext());
         if (sessions.isEmpty()) {
-            TextView empty = mutedText("Aucun timelapse pour le moment. "
-                    + "Active le timelapse automatique puis lance une "
-                    + "impression : la vidéo apparaîtra ici à la fin.");
+            TextView empty = mutedText(I18n.t("Aucun timelapse pour le moment. ")
+                    + I18n.t("Active le timelapse automatique puis lance une ")
+                    + I18n.t("impression : la vidéo apparaîtra ici à la fin."));
             empty.setPadding(dp(2), dp(8), dp(2), dp(8));
             sessionsBox.addView(empty);
             return;
@@ -210,26 +210,26 @@ final class MediaView extends ScrollView {
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setPadding(0, dp(10), 0, 0);
         if (session.isDone()) {
-            buttons.addView(actionButton("Lire", new OnClickListener() {
+            buttons.addView(actionButton(I18n.t("Lire"), new OnClickListener() {
                 @Override public void onClick(View v) {
                     play(session);
                 }
             }));
-            buttons.addView(actionButton("Partager", new OnClickListener() {
+            buttons.addView(actionButton(I18n.t("Partager"), new OnClickListener() {
                 @Override public void onClick(View v) {
                     share(session);
                 }
             }));
         } else if (TimelapsePolicy.canAssemble(session.frameCount)) {
             buttons.addView(actionButton(assembling
-                    ? "Assemblage…" : "Assembler la vidéo",
+                    ? "Assemblage…" : I18n.t("Assembler la vidéo"),
                     new OnClickListener() {
                         @Override public void onClick(View v) {
                             assemble(session);
                         }
                     }));
         }
-        buttons.addView(actionButton("Supprimer", new OnClickListener() {
+        buttons.addView(actionButton(I18n.t("Supprimer"), new OnClickListener() {
             @Override public void onClick(View v) {
                 confirmDelete(session);
             }
@@ -240,7 +240,7 @@ final class MediaView extends ScrollView {
 
     private String detailText(TimelapseManager.Session session) {
         StringBuilder text = new StringBuilder();
-        text.append(new SimpleDateFormat("d MMM yyyy, HH:mm", Locale.FRANCE)
+        text.append(new SimpleDateFormat("d MMM yyyy, HH:mm", I18n.locale())
                 .format(new Date(session.startedAtMillis)));
         if (!session.profileName.isEmpty()) {
             text.append(" · ").append(session.profileName);
@@ -248,21 +248,21 @@ final class MediaView extends ScrollView {
         text.append("\n");
         if (session.isDone()) {
             File video = TimelapseManager.videoFile(getContext(), session);
-            text.append("Vidéo prête");
+            text.append(I18n.t("Vidéo prête"));
             if (video.isFile()) {
                 text.append(" · ").append(formatSize(video.length()));
             }
-            text.append(" · aussi dans la galerie");
+            text.append(I18n.t(" · aussi dans la galerie"));
         } else if (session.isRecording()) {
-            text.append("Capture en cours · ").append(session.frameCount)
-                    .append(" image(s), toutes les ")
+            text.append(I18n.t("Capture en cours · ")).append(session.frameCount)
+                    .append(I18n.t(" image(s), toutes les "))
                     .append(TimelapsePolicy.intervalLabel(session.intervalSeconds));
             if (TimelapsePolicy.isFrameCapReached(session.frameCount)) {
                 text.append(" · plafond atteint");
             }
         } else {
-            text.append("Échec · ").append(session.frameCount)
-                    .append(" image(s) conservée(s)");
+            text.append(I18n.t("Échec · ")).append(session.frameCount)
+                    .append(I18n.t(" image(s) conservée(s)"));
             if (!session.error.isEmpty()) {
                 text.append("\n").append(session.error);
             }
@@ -305,7 +305,7 @@ final class MediaView extends ScrollView {
             getContext().startActivity(intent);
         } catch (Exception e) {
             Toast.makeText(getContext(),
-                    "Aucune application pour lire la vidéo.",
+                    I18n.t("Aucune application pour lire la vidéo."),
                     Toast.LENGTH_LONG).show();
         }
     }
@@ -337,10 +337,10 @@ final class MediaView extends ScrollView {
                         assembling = false;
                         Toast.makeText(getContext(),
                                 result != null && result.isDone()
-                                        ? "Timelapse assemblé et copié "
-                                                + "dans la galerie."
+                                        ? I18n.t("Timelapse assemblé et copié ")
+                                                + I18n.t("dans la galerie.")
                                         : "Assemblage impossible, images "
-                                                + "conservées.",
+                                                + I18n.t("conservées."),
                                 Toast.LENGTH_LONG).show();
                         refresh();
                     }
@@ -351,13 +351,13 @@ final class MediaView extends ScrollView {
 
     private void confirmDelete(final TimelapseManager.Session session) {
         new AlertDialog.Builder(getContext())
-                .setTitle("Supprimer ce timelapse ?")
+                .setTitle(I18n.t("Supprimer ce timelapse ?"))
                 .setMessage(session.displayTitle()
-                        + "\nLa vidéo et les images de cette session "
-                        + "seront supprimées de l'application. La copie "
-                        + "dans la galerie, si elle existe, est conservée.")
-                .setNegativeButton("Non", null)
-                .setPositiveButton("Supprimer",
+                        + I18n.t("\nLa vidéo et les images de cette session ")
+                        + I18n.t("seront supprimées de l'application. La copie ")
+                        + I18n.t("dans la galerie, si elle existe, est conservée."))
+                .setNegativeButton(I18n.t("Non"), null)
+                .setPositiveButton(I18n.t("Supprimer"),
                         new android.content.DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     android.content.DialogInterface dialog,
@@ -375,7 +375,7 @@ final class MediaView extends ScrollView {
         int checked = TimelapseManager.intervalChoiceIndex(
                 TimelapseManager.intervalSeconds(getContext()));
         new AlertDialog.Builder(getContext())
-                .setTitle("Intervalle de capture")
+                .setTitle(I18n.t("Intervalle de capture"))
                 .setSingleChoiceItems(labels, checked,
                         new android.content.DialogInterface.OnClickListener() {
                             @Override public void onClick(
@@ -387,12 +387,12 @@ final class MediaView extends ScrollView {
                                 dialog.dismiss();
                             }
                         })
-                .setNegativeButton("Annuler", null)
+                .setNegativeButton(I18n.t("Annuler"), null)
                 .show();
     }
 
     private void updateIntervalButton() {
-        intervalButton.setText("Intervalle : toutes les "
+        intervalButton.setText(I18n.t("Intervalle : toutes les ")
                 + TimelapsePolicy.intervalLabel(
                         TimelapseManager.intervalSeconds(getContext())));
     }
@@ -404,7 +404,7 @@ final class MediaView extends ScrollView {
         if (bytes < 1024 * 1024) {
             return Math.round(bytes / 1024.0) + " Ko";
         }
-        return String.format(Locale.FRANCE, "%.1f Mo", bytes / 1048576.0);
+        return String.format(I18n.locale(), "%.1f Mo", bytes / 1048576.0);
     }
 
     // ------------------------------------------------------------ Fabriques

@@ -35,9 +35,9 @@ Les mises à jour s'installent par-dessus, sans désinstaller : profils, réglag
 - **MakerWorld → U1** (dans Plus) : récupérer un modèle MakerWorld avec son profil d'impression, le convertir pour la U1 (4 couleurs maximum), le trancher **dans l'application** avec le moteur Snapmaker Orca intégré, aperçu 3D du fichier tranché tournable au doigt avec curseur de couches, miniature image dans le G-code, envoi et impression après confirmation « Plateau libre et propre ? ».
 - **Plus** : historique des impressions (suppression un par un, compteurs d'entretien préservés), entretien, alerte firmware paxx12 (releases et build de développement, sans installation automatique), **vérification des mises à jour de l'application**, photo caméra, timelapse activable, notifications d'impression activables, widgets caméra et Impression.
 
-> ⚠️ **Slicer intégré expérimental — testé en impression par Bruno, petites modifications à venir**
+> ⚠️ **Slicer intégré expérimental — testé en impression par [@Brunofly51](https://github.com/Brunofly51), petites modifications à venir**
 >
-> Le tranchage dans l'application (MakerWorld → U1) reste **expérimental**. Le **19 décembre 2026**, il a été **testé en impression réelle par Bruno** : le parcours MakerWorld → conversion → tranchage dans l'application → impression est **fonctionnel** (première couche propre, vignette visible sur l'écran de la U1). De **petites modifications restent encore à apporter après son impression**.
+> Le tranchage dans l'application (MakerWorld → U1) reste **expérimental**. Le **19 décembre 2026**, il a été **testé en impression réelle par [@Brunofly51](https://github.com/Brunofly51)** : le parcours MakerWorld → conversion → tranchage dans l'application → impression est **fonctionnel** (première couche propre, vignette visible sur l'écran de la U1). De **petites modifications restent encore à apporter après son impression**.
 >
 > Le **multicolore (2 à 4 couleurs) n'a pas encore été testé en impression réelle**. Commence par une **petite pièce**, reste à côté de l'imprimante et **surveille la première couche**. Utilisation à tes risques : vérifie l'aperçu des couches avant d'envoyer, et en cas de doute, tranche avec ton slicer habituel sur ordinateur.
 

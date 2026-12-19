@@ -6,6 +6,10 @@ Application Android **non officielle** pour piloter une **Snapmaker U1** avec le
 
 Elle ne contient l'adresse d'aucune imprimante : chacun configure la sienne au premier lancement, et les réglages restent sur son propre téléphone.
 
+| Accueil | Trancher | MultiACE | Fichiers |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/captures/01-accueil.png" width="220" alt="Accueil"> | <img src="docs/captures/02-trancher.png" width="220" alt="Trancher"> | <img src="docs/captures/03-multiace.png" width="220" alt="MultiACE"> | <img src="docs/captures/04-fichiers.png" width="220" alt="Fichiers"> |
+
 ## Télécharger
 
 La version **10.1** est disponible dans les Releases GitHub :
@@ -63,4 +67,4 @@ Ce dépôt contient les sources texte de U1 Home 9.9 (code Java, tests, profils,
 
 ## Construire
 
-`build.sh` construit sans Gradle ni Android Studio (JDK 17 + plateforme Android 35, téléchargés au besoin). La clé de signature et son mot de passe ne sont **pas** dans ce dépôt : fournis ton propre `multiace.keystore` et la variable d'environnement `KEYSTORE_PASS`. Une APK signée avec une autre clé ne s'installera pas par-dessus l'APK officiel de ce dépôt.
+`build.sh` construit sans Gradle ni Android Studio (JDK 17 + plateforme Android 35, téléchargés au besoin). La clé de signature et son mot de passe ne sont **pas** dans ce dépôt : fournis ton propre `multiace.keystore` et la variable d'environnement `KEYSTORE_PASS`. Une APK signée avec une autre clé ne s'installera pas par-dessus l'APK officiel de ce dépôt

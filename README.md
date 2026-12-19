@@ -35,6 +35,12 @@ Les mises à jour s'installent par-dessus, sans désinstaller : profils, réglag
 - **MakerWorld → U1** (dans Plus) : récupérer un modèle MakerWorld avec son profil d'impression, le convertir pour la U1 (4 couleurs maximum), le trancher **dans l'application** avec le moteur Snapmaker Orca intégré, aperçu 3D du fichier tranché tournable au doigt avec curseur de couches, miniature image dans le G-code, envoi et impression après confirmation « Plateau libre et propre ? ».
 - **Plus** : historique des impressions (suppression un par un, compteurs d'entretien préservés), entretien, alerte firmware paxx12 (releases et build de développement, sans installation automatique), **vérification des mises à jour de l'application**, photo caméra, timelapse activable, notifications d'impression activables, widgets caméra et Impression.
 
+> ⚠️ **Slicer intégré expérimental — pas encore testé en impression terminée**
+>
+> Le tranchage dans l'application (MakerWorld → U1) est **expérimental**. À ce jour, il n'a **pas encore été validé par une impression terminée** : une première impression mono-filament tranchée dans l'application est en cours, et le **multicolore (2 à 4 couleurs) n'a pas encore été testé en impression réelle**.
+>
+> Commence par une **petite pièce**, reste à côté de l'imprimante et **surveille la première couche**. Utilisation à tes risques : vérifie l'aperçu des couches avant d'envoyer, et en cas de doute, tranche avec ton slicer habituel sur ordinateur.
+
 ## Sources et licence
 
 Le moteur de tranchage intégré est le moteur Snapmaker Orca porté en Android par le projet libre « Your One Slicer for Android », sous licence **GNU AGPL-3.0**. Voir `LICENSE` et `SOURCES-AGPL.txt` pour le texte complet et les adresses des sources correspondantes au tag exact utilisé.

@@ -8,15 +8,17 @@ Elle ne contient l'adresse d'aucune imprimante : chacun configure la sienne au p
 
 ## Télécharger
 
-La version **9.4** est disponible ici, en attendant la publication de l'APK dans les Releases GitHub :
+La version **9.5** est disponible dans les Releases GitHub :
 
-https://muse.ai/files/1533750933153464/1853236165881992/23a5blmofa7yw1ossgiku8no/SnapmakerHome94.apk
+https://github.com/fustvmax-png/snapmaker-home/releases/tag/v9.5
 
-Ce lien temporaire est valable jusqu'au **21 décembre 2026 à 14 h 01 (Europe/Paris)**.
+Télécharge le fichier `SnapmakerHome95.apk` dans les Assets de la release.
+
+**Mises à jour automatiques** : à partir de la 9.5, l'application vérifie toute seule les nouvelles versions publiées ici (au démarrage, une fois par jour, ou à tout moment dans Plus → Vérifier les mises à jour) et propose de les télécharger et de les installer en un toucher.
 
 ## Installation
 
-1. Ouvre le fichier `SnapmakerHome94.apk` sur ton téléphone.
+1. Ouvre le fichier `SnapmakerHome95.apk` sur ton téléphone.
 2. Android demandera d'autoriser l'installation depuis cette source (l'application ne vient pas du Play Store) : accepte.
 3. Ouvre Snapmaker Home.
 4. Entre l'adresse IP de **ta** Snapmaker U1, puis touche « Tester et enregistrer ».
@@ -31,7 +33,7 @@ Les mises à jour s'installent par-dessus, sans désinstaller : profils, réglag
 - **Fichiers** : fichiers de l'imprimante avec vignettes, lancement confirmé, suppression même pendant une impression (sauf le fichier en cours).
 - **MultiACE** : photo du vrai ACE Pro, bobines aux vraies couleurs synchronisées dans les deux sens avec la page web MultiACE, Charger / Décharger / Modifier couleur-matériau-quantité, séchage. Charger/Décharger par tête pour les utilisateurs sans ACE.
 - **MakerWorld → U1** (dans Plus) : récupérer un modèle MakerWorld avec son profil d'impression, le convertir pour la U1 (4 couleurs maximum), le trancher **dans l'application** avec le moteur Snapmaker Orca intégré, aperçu 3D du fichier tranché tournable au doigt avec curseur de couches, miniature image dans le G-code, envoi et impression après confirmation « Plateau libre et propre ? ».
-- **Plus** : historique des impressions (suppression un par un, compteurs d'entretien préservés), entretien, alerte firmware paxx12 (releases et build de développement, sans installation automatique), photo caméra, timelapse activable, notifications d'impression activables, widgets caméra et Impression.
+- **Plus** : historique des impressions (suppression un par un, compteurs d'entretien préservés), entretien, alerte firmware paxx12 (releases et build de développement, sans installation automatique), **vérification des mises à jour de l'application**, photo caméra, timelapse activable, notifications d'impression activables, widgets caméra et Impression.
 
 ## Sources et licence
 

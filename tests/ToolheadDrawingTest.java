@@ -17,6 +17,7 @@ public final class ToolheadDrawingTest {
         tubeColorChoice();
         activeHead();
         materialLine();
+        cardCache();
         System.out.println(checks + " vérifications, " + failures + " échec(s)");
         if (failures > 0) {
             System.exit(1);
@@ -102,6 +103,48 @@ public final class ToolheadDrawingTest {
                 ToolheadDrawingLogic.materialLine("PETG", "", false)));
         check("pas de doublon", "Vide".equals(
                 ToolheadDrawingLogic.materialLine("Vide", "Vide", false)));
+    }
+
+    // v10.0 anti-clignotement : même affichage = aucun redraw.
+    private static void cardCache() {
+        String a = ToolheadDrawingLogic.cardSignature(
+                "220 \u00b0C", "PLA \u00b7 ACE", 0xFF22C55E, false, true);
+        String same = ToolheadDrawingLogic.cardSignature(
+                "220 \u00b0C", "PLA \u00b7 ACE", 0xFF22C55E, false, true);
+        check("signature stable", a.equals(same));
+        check("pas de redraw si identique",
+                !ToolheadDrawingLogic.cardNeedsUpdate(a, same));
+        check("premier affichage dessine",
+                ToolheadDrawingLogic.cardNeedsUpdate(null, a));
+        check("temp\u00e9rature change = redraw",
+                ToolheadDrawingLogic.cardNeedsUpdate(a,
+                        ToolheadDrawingLogic.cardSignature(
+                                "219 \u00b0C", "PLA \u00b7 ACE",
+                                0xFF22C55E, false, true)));
+        check("couleur change = redraw",
+                ToolheadDrawingLogic.cardNeedsUpdate(a,
+                        ToolheadDrawingLogic.cardSignature(
+                                "220 \u00b0C", "PLA \u00b7 ACE",
+                                0xFFFFFFFF, false, true)));
+        check("mat\u00e9riau change = redraw",
+                ToolheadDrawingLogic.cardNeedsUpdate(a,
+                        ToolheadDrawingLogic.cardSignature(
+                                "220 \u00b0C", "PETG \u00b7 ACE",
+                                0xFF22C55E, false, true)));
+        check("t\u00eate active change = redraw",
+                ToolheadDrawingLogic.cardNeedsUpdate(a,
+                        ToolheadDrawingLogic.cardSignature(
+                                "220 \u00b0C", "PLA \u00b7 ACE",
+                                0xFF22C55E, false, false)));
+        check("vide change = redraw",
+                ToolheadDrawingLogic.cardNeedsUpdate(a,
+                        ToolheadDrawingLogic.cardSignature(
+                                "220 \u00b0C", "Vide",
+                                0xFF22C55E, true, true)));
+        check("inconnu puis connu = redraw",
+                ToolheadDrawingLogic.cardNeedsUpdate(
+                        ToolheadDrawingLogic.cardSignature(
+                                "\u2014", "Couleur ?", 0, false, false), a));
     }
 
     private static void check(String name, boolean ok) {

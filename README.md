@@ -8,13 +8,15 @@ Elle ne contient l'adresse d'aucune imprimante : chacun configure la sienne au p
 
 ## Télécharger
 
-La version **9.9** est disponible dans les Releases GitHub :
+La version **10.0** est disponible dans les Releases GitHub :
 
-https://github.com/fustvmax-png/u1-home/releases/tag/v9.9
+https://github.com/fustvmax-png/u1-home/releases/tag/v10.0
 
-Télécharge le fichier `U1Home99.apk` dans les Assets de la release.
+Télécharge le fichier `U1Home100.apk` dans les Assets de la release.
 
-**Nouveau 9.9** : les gros modèles MakerWorld (plus de 60 Mo) sont convertis et préparés au tranchage en flux, sans charger la géométrie en mémoire (correction du plantage mémoire sur les gros 3MF).
+**Nouveau 10.0** : les cartes des têtes T1-T4 de l'Accueil ne clignotent plus à chaque rafraîchissement (couleurs ACE fusionnées avant l'affichage, cartes redessinées seulement si quelque chose change).
+
+**9.9** : les gros modèles MakerWorld (plus de 60 Mo) sont convertis et préparés au tranchage en flux, sans charger la géométrie en mémoire (correction du plantage mémoire sur les gros 3MF).
 
 **Navigation** : Accueil / Fichiers / MultiACE / **Trancher** (MakerWorld → U1 en accès direct) / Plus. La caméra reste sur l'Accueil (WebRTC, plein écran et photo au toucher de la carte).
 
@@ -22,7 +24,7 @@ Télécharge le fichier `U1Home99.apk` dans les Assets de la release.
 
 ## Installation
 
-1. Ouvre le fichier `U1Home99.apk` sur ton téléphone.
+1. Ouvre le fichier `U1Home100.apk` sur ton téléphone.
 2. Android demandera d'autoriser l'installation depuis cette source (l'application ne vient pas du Play Store) : accepte.
 3. Ouvre U1 Home.
 4. Entre l'adresse IP de **ta** Snapmaker U1, puis touche « Tester et enregistrer ».

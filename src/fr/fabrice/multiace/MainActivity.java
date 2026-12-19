@@ -1933,11 +1933,12 @@ public class MainActivity extends Activity {
             status.anchorRemainingFrom(lastDashboardStatus,
                     status.receivedAtMillis);
             lastDashboardStatus = status;
-            // Affichage immédiat, sans attendre l'état ACE.
-            postStatus(generation, status);
             // Couleurs/matériaux des têtes : état ACE en cache fusionné
-            // à chaque réponse (pas de clignotement), relu au plus
-            // toutes les 10 s ; déclaration locale en repli.
+            // AVANT le seul affichage du cycle (v10.0). Avant, un
+            // premier affichage sans ACE puis un second avec faisaient
+            // clignoter les cartes T1-T4 chaque seconde (vidéo
+            // Fabrice 19/12 17 h 41). Relu au plus toutes les 10 s ;
+            // déclaration locale en repli.
             if (lastAceStateJson != null) {
                 status.mergeAceStateJson(lastAceStateJson);
             }
@@ -1962,11 +1963,15 @@ public class MainActivity extends Activity {
                             ServerConfig.multiaceStateUrl(serverUrl), now),
                             true);
                     if (AceStateParser.parse(aceJson).hasData()) {
+                        boolean aceChanged =
+                                !aceJson.equals(lastAceStateJson);
                         lastAceStateJson = aceJson;
                         aceFetchIntervalMs = 10000;
-                        status.mergeAceStateJson(lastAceStateJson);
-                        applyDeclaredToStatus(status);
-                        postStatus(generation, status);
+                        if (aceChanged) {
+                            status.mergeAceStateJson(lastAceStateJson);
+                            applyDeclaredToStatus(status);
+                            postStatus(generation, status);
+                        }
                     } else {
                         aceFetchIntervalMs = 3000;
                     }

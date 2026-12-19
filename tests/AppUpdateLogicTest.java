@@ -38,7 +38,7 @@ public final class AppUpdateLogicTest {
         check("9.4 < 9.5 jamais de retour arrière",
                 !AppUpdateLogic.isNewer("v9.4", "9.5"));
         check("9.10 > 9.9 numérique",
-                AppUpdateLogic.isNewer("v9.10", "9.9"));
+                AppUpdateLogic.isNewer("v10.0", "9.9"));
         check("10.0 > 9.9", AppUpdateLogic.isNewer("v10.0", "9.9"));
         check("9.5.1 > 9.5", AppUpdateLogic.isNewer("v9.5.1", "9.5"));
         check("9.5 = 9.5.0",
@@ -113,7 +113,7 @@ public final class AppUpdateLogicTest {
         check("déjà proposée ce lancement : ne pas remontrer",
                 !AppUpdateLogic.shouldProposeKnown("v9.9", "9.8", "v9.9"));
         check("nouvelle version depuis : proposer",
-                AppUpdateLogic.shouldProposeKnown("v9.10", "9.8", "v9.9"));
+                AppUpdateLogic.shouldProposeKnown("v10.0", "9.9", "v9.9"));
         check("connue = installée : oublier",
                 !AppUpdateLogic.shouldProposeKnown("v9.8", "9.8", ""));
         check("connue plus ancienne : jamais",

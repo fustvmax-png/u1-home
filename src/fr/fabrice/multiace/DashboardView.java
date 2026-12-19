@@ -82,6 +82,13 @@ final class DashboardView extends LinearLayout {
     private final Map<Integer, Bitmap> toolheadCache =
             new HashMap<Integer, Bitmap>();
     private final int[] toolTubeColor = new int[4];
+    // Anti-clignotement (v10.0) : signature d'affichage par tête et
+    // fonds réutilisés (mutés seulement si la signature change,
+    // jamais de nouveau fond posé à chaque cycle d'une seconde).
+    private final String[] toolSignature = new String[4];
+    private final GradientDrawable[] toolBandBg = new GradientDrawable[4];
+    private final GradientDrawable[] toolDotBg = new GradientDrawable[4];
+    private final GradientDrawable[] toolCardBg = new GradientDrawable[4];
     private final TextView nozzleTemp;
     private final TextView bedTemp;
     private final LinearLayout chamberRow;
@@ -322,7 +329,8 @@ final class DashboardView extends LinearLayout {
             tool.setOrientation(VERTICAL);
             tool.setGravity(Gravity.CENTER);
             tool.setPadding(dp(5), dp(5), dp(5), dp(9));
-            tool.setBackground(cardBackground());
+            toolCardBg[i] = cardBackground();
+            tool.setBackground(toolCardBg[i]);
             tool.setClickable(true);
             tool.setContentDescription("Tête T" + (i + 1)
                     + ", toucher pour le filament");
@@ -353,6 +361,7 @@ final class DashboardView extends LinearLayout {
             GradientDrawable band = new GradientDrawable();
             band.setColor(Color.rgb(52, 57, 68));
             band.setCornerRadius(dp(4));
+            toolBandBg[i] = band;
             toolBand[i].setBackground(band);
             LayoutParams bandParams = new LayoutParams(
                     LayoutParams.MATCH_PARENT, dp(7));
@@ -381,6 +390,7 @@ final class DashboardView extends LinearLayout {
             GradientDrawable dot = new GradientDrawable();
             dot.setShape(GradientDrawable.OVAL);
             dot.setColor(Color.TRANSPARENT);
+            toolDotBg[i] = dot;
             toolDot[i].setBackground(dot);
             toolDot[i].setVisibility(GONE);
             materialRow.addView(toolDot[i], new LayoutParams(dp(12), dp(12)));
@@ -573,51 +583,55 @@ final class DashboardView extends LinearLayout {
 
         for (int i = 0; i < 4; i++) {
             boolean active = i == s.activeToolhead;
+            String temperature;
+            String material;
+            int dotColor;
+            boolean empty;
             if (i < s.toolheads.size()) {
                 PrinterStatus.Toolhead tool = s.toolheads.get(i);
-                toolTemp[i].setText(PrinterStatus.formatTemperature(tool.temperature));
-                boolean empty = tool.loadedKnown && !tool.loaded && !tool.aceFed;
-                int dotColor = parseColor(tool.color);
+                temperature = PrinterStatus.formatTemperature(
+                        tool.temperature);
+                empty = tool.loadedKnown && !tool.loaded && !tool.aceFed;
+                dotColor = parseColor(tool.color);
                 String state = ToolheadFilamentLogic.stateLabel(
                         tool.aceFed, tool.loadedKnown, tool.loaded,
                         tool.filamentSource);
-                toolMaterial[i].setText(ToolheadDrawingLogic.materialLine(
-                        tool.material, state, empty));
-                toolMaterial[i].setTextColor(COLOR_MUTED);
-                GradientDrawable band = new GradientDrawable();
-                band.setCornerRadius(dp(4));
-                band.setColor(dotColor != 0 && !empty ? dotColor
-                        : Color.rgb(52, 57, 68));
-                if (dotColor != 0 && !empty) {
-                    band.setStroke(dp(1), Color.rgb(120, 126, 138));
-                }
-                toolBand[i].setBackground(band);
-                if (dotColor != 0 && !empty) {
-                    GradientDrawable dot = new GradientDrawable();
-                    dot.setShape(GradientDrawable.OVAL);
-                    dot.setColor(dotColor);
-                    dot.setStroke(dp(1), Color.rgb(160, 166, 178));
-                    toolDot[i].setBackground(dot);
-                    toolDot[i].setVisibility(VISIBLE);
-                } else {
-                    toolDot[i].setVisibility(GONE);
-                }
-                setToolTube(i, ToolheadDrawingLogic.tubeColor(
-                        dotColor, empty));
+                material = ToolheadDrawingLogic.materialLine(
+                        tool.material, state, empty);
             } else {
-                toolTemp[i].setText("—");
-                toolMaterial[i].setText("Couleur ?");
-                toolDot[i].setVisibility(GONE);
-                GradientDrawable band = new GradientDrawable();
-                band.setCornerRadius(dp(4));
-                band.setColor(Color.rgb(52, 57, 68));
-                toolBand[i].setBackground(band);
-                setToolTube(i, ToolheadDrawingLogic.NEUTRAL_TUBE);
+                temperature = "\u2014";
+                material = "Couleur ?";
+                dotColor = 0;
+                empty = false;
             }
-            GradientDrawable bg = cardBackground();
-            bg.setStroke(dp(active ? 2 : 1),
+            // Rien de visible n'a changé : on ne touche pas la carte
+            // (v10.0, fini le flash à chaque cycle d'une seconde).
+            String signature = ToolheadDrawingLogic.cardSignature(
+                    temperature, material, dotColor, empty, active);
+            if (!ToolheadDrawingLogic.cardNeedsUpdate(
+                    toolSignature[i], signature)) {
+                continue;
+            }
+            toolSignature[i] = signature;
+            setTextIfChanged(toolTemp[i], temperature);
+            setTextIfChanged(toolMaterial[i], material);
+            toolMaterial[i].setTextColor(COLOR_MUTED);
+            boolean colored = dotColor != 0 && !empty;
+            toolBandBg[i].setColor(colored ? dotColor
+                    : Color.rgb(52, 57, 68));
+            toolBandBg[i].setStroke(colored ? dp(1) : 0,
+                    Color.rgb(120, 126, 138));
+            if (colored) {
+                toolDotBg[i].setColor(dotColor);
+                toolDotBg[i].setStroke(dp(1), Color.rgb(160, 166, 178));
+                toolDot[i].setVisibility(VISIBLE);
+            } else {
+                toolDot[i].setVisibility(GONE);
+            }
+            setToolTube(i, ToolheadDrawingLogic.tubeColor(
+                    dotColor, empty));
+            toolCardBg[i].setStroke(dp(active ? 2 : 1),
                     ToolheadDrawingLogic.cardStrokeColor(active));
-            toolCard[i].setBackground(bg);
             toolLabel[i].setTextColor(active ? COLOR_ORANGE : COLOR_MUTED);
         }
 
@@ -635,6 +649,14 @@ final class DashboardView extends LinearLayout {
                     s.chamberTemperature, s.chamberTarget));
         }
         refreshButtons();
+    }
+
+    /** setText seulement si le texte change (pas de redraw inutile). */
+    private static void setTextIfChanged(TextView view, String text) {
+        CharSequence current = view.getText();
+        if (current == null || !current.toString().equals(text)) {
+            view.setText(text);
+        }
     }
 
     /**

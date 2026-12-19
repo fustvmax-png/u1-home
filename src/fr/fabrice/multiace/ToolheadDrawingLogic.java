@@ -89,6 +89,30 @@ final class ToolheadDrawingLogic {
         return base + " · " + state.trim();
     }
 
+    /**
+     * Signature d'affichage d'une carte tête (v10.0, anti-
+     * clignotement) : tout ce qui se voit sur la carte. Même
+     * signature = la vue n'est pas retouchée du tout (ni texte, ni
+     * fond, ni bandeau, ni image), donc aucun flash au cycle de
+     * rafraîchissement d'une seconde.
+     */
+    static String cardSignature(String temperature, String material,
+                                int spoolColor, boolean empty,
+                                boolean active) {
+        return (temperature == null ? "" : temperature) + '|'
+                + (material == null ? "" : material) + '|'
+                + tubeColor(spoolColor, empty) + '|'
+                + (empty ? "vide" : "charge") + '|'
+                + (active ? "actif" : "repos");
+    }
+
+    /** True seulement si la carte doit être redessinée. */
+    static boolean cardNeedsUpdate(String previousSignature,
+                                   String newSignature) {
+        return previousSignature == null
+                || !previousSignature.equals(newSignature);
+    }
+
     private static int clamp(int value) {
         return value < 0 ? 0 : value > 255 ? 255 : value;
     }

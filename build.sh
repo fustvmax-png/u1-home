@@ -16,7 +16,7 @@ KEYSTORE="$PROJECT_DIR/multiace.keystore"
 # Mot de passe local du keystore de signature (clé personnelle de Fabrice).
 # Conserver multiace.keystore précieusement : les mises à jour doivent être
 # signées avec la même clé pour s'installer par-dessus l'ancienne version.
-KEYSTORE_PASS="${KEYSTORE_PASS:-multiace-local}"
+KEYSTORE_PASS="${KEYSTORE_PASS:?Definir KEYSTORE_PASS}"
 KEY_ALIAS="multiace"
 
 bootstrap_toolchain() {
@@ -84,7 +84,7 @@ echo "Compilation des ressources…"
     --manifest "$BUILD_DIR/AndroidManifest.xml" \
     --java "$BUILD_DIR/gen" \
     --min-sdk-version 26 --target-sdk-version 35 \
-    --version-code 59 --version-name 10.3 \
+    --version-code 60 --version-name 10.4 \
     -A "$PROJECT_DIR/assets" \
     -o "$BUILD_DIR/unsigned.apk" \
     "$BUILD_DIR/compiled/res.zip"

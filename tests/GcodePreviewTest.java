@@ -20,6 +20,7 @@ public final class GcodePreviewTest {
         testMultiObjectToolsSampling();
         testVisibleDark();
         testMacroAndUsedTools();
+        testMetadataOnly();
         System.out.println("GcodePreviewTest: " + checks
                 + " verifications, " + failures + " echec(s)");
         if (failures > 0) {
@@ -259,6 +260,22 @@ public final class GcodePreviewTest {
         check(!p.layers.isEmpty()
                 && p.layers.get(0).tools[0] == 2,
                 "extrusion attribuee a EXTRUDER=2");
+    }
+
+    private static void testMetadataOnly() {
+        String meta = "; total layer number: 750\n"
+                + "; filament_colour = #FF0000;#FFFFFF\n"
+                + "; filament_type = PLA;PETG\n"
+                + "; filament used [g] = 10.0, 2.0\n";
+        GcodePreviewLogic.Preview p =
+                GcodePreviewLogic.parseMetadata(meta);
+        check(p.layers.isEmpty() && p.declaredLayers == 750
+                && p.filamentColors.size() == 2
+                && p.filamentTypes.size() == 2
+                && p.toolsUsed[0] && p.toolsUsed[1],
+                "metadonnees sans segments");
+        check(GcodePreviewLogic.MAX_SEGMENTS <= 40000,
+                "apercu paresseux echantillonne borne");
     }
 
     private static void check(boolean condition, String label) {

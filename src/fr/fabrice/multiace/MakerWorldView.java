@@ -183,6 +183,8 @@ final class MakerWorldView extends ScrollView {
     private int[] gcodeWantedHeads;
     private boolean[] gcodeUsedSlots;
     private int previewLayerIndex = -1;
+    private boolean previewRequested;
+    private boolean previewLoading;
     private Bitmap toolheadBase;
     private final Map<Integer, Bitmap> toolheadCache = new HashMap<>();
 
@@ -461,6 +463,8 @@ final class MakerWorldView extends ScrollView {
         gcodeWantedHeads = null;
         gcodeUsedSlots = null;
         previewLayerIndex = -1;
+        previewRequested = false;
+        previewLoading = false;
         sliceOverrides = null;
         loadingPercent = 0;
         detailedReady = false;
@@ -514,27 +518,17 @@ final class MakerWorldView extends ScrollView {
                                     + MakerWorldLogic.formatSize(file.length())
                                     + ").";
                         } else {
-                            gcode = MakerWorldLogic.analyzeGcode(
-                                    readHead(file, 512 * 1024));
-                            // Aperçu du fichier tranché (v9.2),
-                            // en arrière-plan, mémoire bornée.
-                            try {
-                                preview = GcodePreviewLogic.parse(
-                                        new FileInputStream(file));
-                            } catch (Exception ignored) {
-                                preview = null;
-                            }
-                            // Miniature image (v9.3) : ajoutée au
-                            // G-code s'il n'en a pas encore (ex.
-                            // fichier tranché avant la 9.3), pour
-                            // l'écran U1 et l'onglet Fichiers.
-                            int namedPlate = GcodeThumbnailLogic
-                                    .plateIndexFromGcodeName(
-                                            file.getName());
+                            // Choix impression d'abord : tête+queue
+                            // seulement, jamais relecture complète
+                            // ni réécriture miniature ici (crash/OOM
+                            // après tranchage sur gros G-code).
+                            String metaText = readHead(file, 512 * 1024)
+                                    + "\n" + readTail(file, 512 * 1024);
+                            gcode = MakerWorldLogic.analyzeGcode(metaText);
+                            preview = GcodePreviewLogic
+                                    .parseMetadata(metaText);
                             thumbnail = GcodeThumbnailRenderer
-                                    .ensureThumbnail(file, null,
-                                            preview, namedPlate,
-                                            namedPlate >= 0);
+                                    .existingThumbnail(file);
                         }
                     } else if (name.endsWith(".stl")) {
                         summary = stlSummary();
@@ -644,8 +638,9 @@ final class MakerWorldView extends ScrollView {
                                     platePng, 600);
                         }
                     }
-                } catch (Exception e) {
-                    error = "Lecture impossible : " + e.getMessage();
+                } catch (Throwable e) {
+                    error = I18n.t("Lecture impossible, fichier conservé : ")
+                            + file.getName();
                 }
                 final ThreeMfConverter.Summary resultSummary = summary;
                 final MakerWorldLogic.GcodeSummary resultGcode = gcode;
@@ -3632,6 +3627,18 @@ final class MakerWorldView extends ScrollView {
         // Aperçu 3D du fichier tranché (v9.4) : glisser pour
         // tourner, pincement zoom, boutons Vue 3D/Dessus/Face,
         // curseur de couches + lecture combinables.
+        if (!previewRequested) {
+            Button showPreview = secondaryButton(previewLoading
+                    ? I18n.t("Aperçu en préparation…")
+                    : I18n.t("Voir l’aperçu 3D"));
+            showPreview.setEnabled(!previewLoading);
+            showPreview.setOnClickListener(new OnClickListener() {
+                @Override public void onClick(View v) {
+                    loadPreviewLazy();
+                }
+            });
+            step3.addView(showPreview, topMargin(matchWrap(), 12));
+        } else {
         TextView previewTitle = new TextView(getContext());
         previewTitle.setText(I18n.t("Aperçu 3D du fichier tranché"));
         previewTitle.setTextColor(COLOR_TEXT);
@@ -3734,6 +3741,7 @@ final class MakerWorldView extends ScrollView {
                 }
             });
             step3.addView(previewPlayButton, topMargin(matchWrap(), 6));
+        }
         }
         step3.addView(gcodeAssignmentBlock());
         uploadProgressBar = new ProgressBar(getContext(), null,
@@ -4163,6 +4171,67 @@ final class MakerWorldView extends ScrollView {
         statusText.setText(text == null ? "" : text);
         statusText.setTextColor(text != null && !text.isEmpty()
                 ? COLOR_ORANGE : COLOR_MUTED);
+    }
+
+    /** Aperçu seulement sur demande, échantillonné, OOM rattrapé. */
+    private void loadPreviewLazy() {
+        if (selected == null || previewLoading) return;
+        previewRequested = true;
+        previewLoading = true;
+        final File file = selected;
+        renderDetail();
+        network.execute(new Runnable() {
+            @Override public void run() {
+                GcodePreviewLogic.Preview parsed = null;
+                Bitmap thumb = null;
+                try {
+                    parsed = GcodePreviewLogic.parse(
+                            new FileInputStream(file),
+                            GcodePreviewLogic.MAX_SEGMENTS);
+                    int namedPlate = GcodeThumbnailLogic
+                            .plateIndexFromGcodeName(file.getName());
+                    thumb = GcodeThumbnailRenderer.ensureThumbnail(
+                            file, null, parsed, namedPlate,
+                            namedPlate >= 0);
+                } catch (Throwable ignored) {
+                    parsed = null;
+                }
+                final GcodePreviewLogic.Preview result = parsed;
+                final Bitmap resultThumb = thumb;
+                mainHandler.post(new Runnable() {
+                    @Override public void run() {
+                        previewLoading = false;
+                        if (selected == null || !file.getAbsolutePath()
+                                .equals(selected.getAbsolutePath())) return;
+                        if (result != null && result.ok) {
+                            selectedPreview = result;
+                            if (resultThumb != null) {
+                                selectedThumbnail = resultThumb;
+                            }
+                            setStatus("");
+                        } else {
+                            previewRequested = false;
+                            setStatus(I18n.t("Aperçu trop lourd, "
+                                    + "le fichier reste prêt à envoyer."));
+                        }
+                        renderDetail();
+                    }
+                });
+            }
+        });
+    }
+
+    private static String readTail(File file, int maxBytes)
+            throws Exception {
+        java.io.RandomAccessFile raf =
+                new java.io.RandomAccessFile(file, "r");
+        long start = Math.max(0, raf.length() - maxBytes);
+        raf.seek(start);
+        byte[] buffer = new byte[(int) Math.min(maxBytes,
+                raf.length() - start)];
+        raf.readFully(buffer);
+        raf.close();
+        return new String(buffer, "UTF-8");
     }
 
     private static String readHead(File file, int maxBytes) throws Exception {

@@ -37,6 +37,21 @@ final class GcodeThumbnailRenderer {
     private GcodeThumbnailRenderer() {
     }
 
+    /** Miniature déjà embarquée, lecture tête seulement. */
+    static Bitmap existingThumbnail(File gcode) {
+        try {
+            String head = readHead(gcode, 1024 * 1024);
+            for (GcodeThumbnailLogic.Thumbnail t
+                    : GcodeThumbnailLogic.extract(head)) {
+                if (t.width >= 300 && t.png != null) {
+                    return BitmapFactory.decodeByteArray(
+                            t.png, 0, t.png.length);
+                }
+            }
+        } catch (Throwable ignored) { }
+        return null;
+    }
+
     /**
      * Garantit les miniatures dans le fichier (idempotent) et
      * renvoie le bitmap 300×300 pour l'affichage local, ou null
@@ -129,7 +144,7 @@ final class GcodeThumbnailRenderer {
             }
             insertIntoFile(gcode, thumbs);
             return big;
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             return null;
         }
     }

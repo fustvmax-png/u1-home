@@ -17,7 +17,7 @@ import java.util.Locale;
  */
 final class GcodePreviewLogic {
 
-    static final int MAX_SEGMENTS = 150000;
+    static final int MAX_SEGMENTS = 40000;
     static final double PLATE_MM = 270.0;
 
     static final class Layer {
@@ -277,6 +277,36 @@ final class GcodePreviewLogic {
         return preview;
     }
 
+
+    /** Métadonnées seules (tête+queue), sans relire tout le G-code. */
+    static Preview parseMetadata(String text) {
+        Preview preview = new Preview();
+        if (text == null) return preview;
+        for (String line : text.split("\n")) {
+            String t = line.trim();
+            if (t.contains("U1HOME_MULTICOLOR")) {
+                preview.multiColor = MultiColorLogic.parseHeader(t);
+            } else if (t.contains("filament_colour")
+                    || t.contains("filament_color")) {
+                parseColors(t, preview.filamentColors);
+            } else if (t.startsWith(";") && isFilamentTypeLine(t)) {
+                parseTypes(t, preview.filamentTypes);
+            } else if (t.contains("filament used")) {
+                parseUsedAmounts(t, preview.toolsUsed);
+            } else if (t.startsWith("; total layer number:")) {
+                try { preview.declaredLayers = Integer.parseInt(
+                        t.substring(t.indexOf(':') + 1).trim());
+                } catch (Exception ignored) { }
+            }
+        }
+        if (preview.multiColor != null) {
+            for (int i = 0; i < preview.multiColor.virtualCount
+                    && i < preview.toolsUsed.length; i++) {
+                preview.toolsUsed[i] = true;
+            }
+        }
+        return preview;
+    }
 
     /**
      * G-code virtuel : T/M109 physiques ne doivent pas écraser le

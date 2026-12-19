@@ -290,6 +290,9 @@ final class I18nEn {
         m.put("Annulée", "Cancelled");
         m.put("anti-robot bloque, télécharge le ", "anti-bot check blocks it, download the ");
         m.put("Aperçu 3D du fichier tranché", "3D preview of the sliced file");
+        m.put("Voir l’aperçu 3D", "View 3D preview");
+        m.put("Aperçu trop lourd, le fichier reste prêt à envoyer.", "Preview too heavy, the file is still ready to send.");
+        m.put("Lecture impossible, fichier conservé : ", "Could not read, file kept: ");
         m.put("Aperçu 3D du fichier tranché : ", "3D preview of the sliced file: ");
         m.put("Aperçu en préparation…", "Preparing preview…");
         m.put("Aperçu non lisible dans ce G-code.", "Preview not readable in this G-code.");

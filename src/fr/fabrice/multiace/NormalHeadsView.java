@@ -27,6 +27,9 @@ final class NormalHeadsView extends LinearLayout {
 
     interface Listener {
         void onHeadTap(int head);
+        void onChooseColor(int head);
+        void onLoadHead(int head);
+        void onUnloadHead(int head);
         void onOpenFirmwareConfig();
         void onOpenFluidd();
     }
@@ -195,19 +198,27 @@ final class NormalHeadsView extends LinearLayout {
             label.setGravity(Gravity.CENTER);
             label.setPadding(0, dp(5), 0, 0);
             card.addView(label);
+            TextView loaded = new TextView(getContext());
+            loaded.setText(tool == null || !tool.loadedKnown
+                    ? I18n.t("État inconnu")
+                    : tool.loaded ? I18n.t("Chargé") : I18n.t("Vide"));
+            loaded.setTextColor(COLOR_MUTED);
+            loaded.setTextSize(12);
+            loaded.setGravity(Gravity.CENTER);
+            card.addView(loaded);
             LayoutParams cardParams = new LayoutParams(
                     0, LayoutParams.WRAP_CONTENT, 1f);
             if (head > 0) cardParams.leftMargin = dp(8);
             headsRow.addView(card, cardParams);
 
-            details.addView(detailRow(head, tool));
+            details.addView(detailRow(head, tool, printing));
         }
     }
 
-    private View detailRow(final int head, PrinterStatus.Toolhead tool) {
+    private View detailRow(final int head, PrinterStatus.Toolhead tool,
+                           boolean printing) {
         LinearLayout row = new LinearLayout(getContext());
-        row.setOrientation(HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setOrientation(VERTICAL);
         row.setBackground(rounded(COLOR_CARD, 14));
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
         LayoutParams params = new LayoutParams(
@@ -215,10 +226,16 @@ final class NormalHeadsView extends LinearLayout {
         params.topMargin = dp(10);
         row.setLayoutParams(params);
 
+        LinearLayout top = new LinearLayout(getContext());
+        top.setOrientation(HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(top, new LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
         View dot = new View(getContext());
         dot.setBackground(rounded(tool == null
                 ? Color.rgb(70, 76, 88) : parseColor(tool.color), 18));
-        row.addView(dot, new LayoutParams(dp(36), dp(36)));
+        top.addView(dot, new LayoutParams(dp(36), dp(36)));
 
         LinearLayout texts = new LinearLayout(getContext());
         texts.setOrientation(VERTICAL);
@@ -234,24 +251,57 @@ final class NormalHeadsView extends LinearLayout {
         sub.setTextColor(COLOR_MUTED);
         sub.setTextSize(13);
         texts.addView(sub);
-        row.addView(texts, new LayoutParams(
+        top.addView(texts, new LayoutParams(
                 0, LayoutParams.WRAP_CONTENT, 1f));
 
-        Button choose = new Button(getContext());
-        choose.setText(I18n.t("Choisir"));
-        choose.setAllCaps(false);
-        choose.setTextColor(Color.WHITE);
-        choose.setTypeface(Typeface.DEFAULT_BOLD);
-        choose.setBackground(rounded(COLOR_ACCENT_DARK, 12));
-        choose.setPadding(dp(14), dp(10), dp(14), dp(10));
-        choose.setOnClickListener(new OnClickListener() {
-            @Override public void onClick(View v) {
-                if (listener != null) listener.onHeadTap(head);
-            }
-        });
-        row.addView(choose, new LayoutParams(
-                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        LinearLayout actions = new LinearLayout(getContext());
+        actions.setOrientation(HORIZONTAL);
+        LayoutParams actionsParams = new LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        actionsParams.topMargin = dp(10);
+        row.addView(actions, actionsParams);
+        actions.addView(actionButton(I18n.t("Choisir couleur"), true,
+                !printing, new OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (listener != null) listener.onChooseColor(head);
+                    }
+                }), actionParams(0));
+        actions.addView(actionButton(I18n.t("Charger"), false,
+                !printing, new OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (listener != null) listener.onLoadHead(head);
+                    }
+                }), actionParams(8));
+        actions.addView(actionButton(I18n.t("Décharger"), false,
+                !printing, new OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (listener != null) listener.onUnloadHead(head);
+                    }
+                }), actionParams(8));
         return row;
+    }
+
+    private Button actionButton(String text, boolean primary,
+                                boolean enabled, OnClickListener click) {
+        Button button = new Button(getContext());
+        button.setText(text);
+        button.setAllCaps(false);
+        button.setTextColor(enabled ? Color.WHITE : COLOR_MUTED);
+        button.setTextSize(13);
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setBackground(rounded(primary && enabled
+                ? COLOR_ACCENT_DARK : Color.rgb(35, 41, 52), 12));
+        button.setPadding(dp(4), dp(10), dp(4), dp(10));
+        button.setEnabled(enabled);
+        button.setOnClickListener(click);
+        return button;
+    }
+
+    private LayoutParams actionParams(int leftMarginDp) {
+        LayoutParams params = new LayoutParams(
+                0, LayoutParams.WRAP_CONTENT, 1f);
+        params.leftMargin = dp(leftMarginDp);
+        return params;
     }
 
     private String spoolName(PrinterStatus.Toolhead tool) {

@@ -72,7 +72,7 @@ final class MultiAceNativeView extends LinearLayout {
         void onOpenFluidd();
         /** État brut lu par l'onglet : partagé avec l'Accueil (cache). */
         void onStateJson(String json);
-        /** Présence prouvée, ou absence prouvée (404) seulement. */
+        /** Présence, échec franc 404/502, ou échec inconnu. */
         void onAvailability(int availability);
     }
 
@@ -374,6 +374,11 @@ final class MultiAceNativeView extends LinearLayout {
                         listener.onAvailability(
                                 MultiAceAvailabilityLogic.PRESENT);
                     }
+                    if ((!parsed.parseOk || !parsed.hasData())
+                            && listener != null) {
+                        listener.onAvailability(
+                                MultiAceAvailabilityLogic.UNKNOWN);
+                    }
                     if (!parsed.parseOk) {
                         error = I18n.t("Réponse MultiACE illisible. ")
                                 + I18n.t("La page web reste disponible en secours.");
@@ -392,6 +397,10 @@ final class MultiAceNativeView extends LinearLayout {
                                     + I18n.t("page web en secours.")
                             : I18n.t("MultiACE a répondu HTTP ") + e.code + ".";
                 } catch (Exception e) {
+                    if (listener != null) {
+                        listener.onAvailability(
+                                MultiAceAvailabilityLogic.UNKNOWN);
+                    }
                     error = I18n.t("Imprimante injoignable. Vérifie qu'elle est ")
                             + I18n.t("allumée et que le téléphone est sur le même ")
                             + I18n.t("Wi-Fi (ou Tailscale connecté).");

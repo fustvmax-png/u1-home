@@ -125,6 +125,8 @@ public class MainActivity extends Activity {
     private NormalHeadsView normalHeadsView;
     private volatile int multiAceAvailability =
             MultiAceAvailabilityLogic.UNKNOWN;
+    private final MultiAceAvailabilityLogic.Tracker
+            multiAceTracker = new MultiAceAvailabilityLogic.Tracker();
     private QuickControlsView quickControlsView;
     private LinearLayout headerView;
     private View bottomNavView;
@@ -440,7 +442,7 @@ public class MainActivity extends Activity {
                 aceFetchIntervalMs = 10000;
             }
             @Override public void onAvailability(int availability) {
-                setMultiAceAvailability(availability);
+                recordMultiAceAvailability(availability);
             }
         });
         // MultiAceNativeView est un contenu long (cartes ACE et
@@ -463,6 +465,23 @@ public class MainActivity extends Activity {
         normalHeadsView.setListener(new NormalHeadsView.Listener() {
             @Override public void onHeadTap(int head) {
                 showToolheadPanel(head);
+            }
+            @Override public void onChooseColor(int head) {
+                if (toolheadStateReady(head)) {
+                    chooseMaterialThenColor(head,
+                            ToolheadFilamentLogic.ACTION_DECLARE);
+                }
+            }
+            @Override public void onLoadHead(int head) {
+                if (toolheadStateReady(head)) {
+                    chooseMaterialThenColor(head,
+                            ToolheadFilamentLogic.ACTION_LOAD);
+                }
+            }
+            @Override public void onUnloadHead(int head) {
+                if (toolheadStateReady(head)) {
+                    confirmToolheadUnload(head);
+                }
             }
             @Override public void onOpenFirmwareConfig() {
                 openFirmwareConfig();
@@ -1483,6 +1502,10 @@ public class MainActivity extends Activity {
     private boolean multiAceAbsent() {
         return MultiAceAvailabilityLogic.showNormalHeads(
                 multiAceAvailability);
+    }
+
+    private void recordMultiAceAvailability(int candidate) {
+        setMultiAceAvailability(multiAceTracker.record(candidate));
     }
 
     private void setMultiAceAvailability(final int availability) {
@@ -2731,7 +2754,7 @@ public class MainActivity extends Activity {
                     AceStateParser.State parsedAce =
                             AceStateParser.parse(aceJson);
                     if (parsedAce.hasData()) {
-                        setMultiAceAvailability(
+                        recordMultiAceAvailability(
                                 MultiAceAvailabilityLogic.fromState(
                                         parsedAce.parseOk, true));
                         boolean aceChanged =
@@ -2744,16 +2767,21 @@ public class MainActivity extends Activity {
                             postStatus(generation, status);
                         }
                     } else {
-                        aceFetchIntervalMs = 3000;
+                        recordMultiAceAvailability(
+                                MultiAceAvailabilityLogic.UNKNOWN);
+                        aceFetchIntervalMs = multiAceAbsent()
+                                ? MultiAceAvailabilityLogic
+                                        .RETRY_WHEN_ABSENT_MS : 3000;
                     }
                 } catch (Exception e) {
                     String message = e.getMessage() == null
                             ? "" : e.getMessage();
-                    aceFetchIntervalMs = message.contains("HTTP 404")
-                            ? 60000 : 3000;
-                    setMultiAceAvailability(
+                    recordMultiAceAvailability(
                             MultiAceAvailabilityLogic
                                     .fromErrorMessage(message));
+                    aceFetchIntervalMs = multiAceAbsent()
+                            ? MultiAceAvailabilityLogic
+                                    .RETRY_WHEN_ABSENT_MS : 3000;
                     // Matériaux ACE indisponibles : info imprimante
                     // seule, nouvel essai au cycle prévu.
                 }
@@ -3175,6 +3203,21 @@ public class MainActivity extends Activity {
         if (filesView != null) {
             filesView.setDeclaredFilaments(colors, materials);
         }
+    }
+
+    private boolean toolheadStateReady(int head) {
+        PrinterStatus status = lastDashboardStatus;
+        if (status == null || head >= status.toolheads.size()) {
+            Toast.makeText(this, I18n.t("État des têtes pas encore lu, ")
+                    + I18n.t("réessaie dans quelques secondes."),
+                    Toast.LENGTH_LONG).show();
+            return false;
+        }
+        if (status.toolheads.get(head).aceFed) {
+            showToolheadPanel(head);
+            return false;
+        }
+        return true;
     }
 
     /** Panneau d'une tête : couleur/matériau, charger, décharger, déclarer. */
@@ -4481,6 +4524,7 @@ public class MainActivity extends Activity {
         // ne doit colorer les têtes de la nouvelle.
         lastAceStateJson = null;
         multiAceAvailability = MultiAceAvailabilityLogic.UNKNOWN;
+        multiAceTracker.reset();
         lastAceFetchAt = 0;
         aceFetchIntervalMs = 0;
         currentUrl = null;

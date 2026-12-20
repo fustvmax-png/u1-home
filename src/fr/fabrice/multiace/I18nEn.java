@@ -1729,6 +1729,7 @@ final class I18nEn {
         m.put("Lecture de l'imprimante…", "Reading printer…");
         m.put("Impression en cours : choix de bobine enregistré dans l'application, envoi à l'imprimante hors impression.", "Print in progress: spool choice saved in the app, sent to the printer when not printing.");
         m.put("Choisir", "Choose");
+        m.put("Choisir couleur", "Choose color");
         m.put("Bobine non déclarée", "Spool not declared");
         m.put("État inconnu", "Unknown state");
         m.put("Bobine RFID reconnue", "RFID spool recognized");

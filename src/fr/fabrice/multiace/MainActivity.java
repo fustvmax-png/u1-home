@@ -137,6 +137,9 @@ public class MainActivity extends Activity {
     private volatile HttpURLConnection statusConnection;
     private volatile HttpURLConnection cameraConnection;
     private List<String> discoveredObjects;
+    private boolean discoveryFallback;
+    private long nextDiscoveryRetryAt;
+    private boolean fallbackChamberRejected;
     private long lastAceFetchAt;
     private long aceFetchIntervalMs;
     private volatile String lastAceStateJson;
@@ -2577,7 +2580,9 @@ public class MainActivity extends Activity {
 
     private boolean fetchStatusOnce(final int generation) {
         try {
-            if (discoveredObjects == null) {
+            if (discoveredObjects == null
+                    || (discoveryFallback
+                    && System.currentTimeMillis() >= nextDiscoveryRetryAt)) {
                 discoverObjects();
             }
             String json = httpGetText(
@@ -2645,6 +2650,12 @@ public class MainActivity extends Activity {
             }
             return true;
         } catch (Exception e) {
+            if (discoveryFallback && discoveredObjects != null
+                    && discoveredObjects.remove("temperature_sensor cavity")) {
+                // Machine sans ce capteur : ne pas casser tout l'état,
+                // la redécouverte périodique reste le chemin normal.
+                fallbackChamberRejected = true;
+            }
             if (!dashboardActive(generation)) {
                 return false;
             }
@@ -2798,7 +2809,7 @@ public class MainActivity extends Activity {
     private void discoverObjects() {
         List<String> selected = new ArrayList<>();
         try {
-            String json = httpGetText(ServerConfig.objectsListUrl(serverUrl), true);
+            String json = httpGetText(ServerConfig.objectsListUrl(serverUrl), true, 8000);
             java.util.Map<String, Object> root =
                     PrinterStatus.asMap(MiniJson.parse(json));
             java.util.Map<String, Object> result = root == null ? null
@@ -2839,11 +2850,20 @@ public class MainActivity extends Activity {
             if (selected.isEmpty()) {
                 throw new IllegalStateException(I18n.t("aucun objet connu"));
             }
+            discoveryFallback = false;
         } catch (Exception e) {
+            // Via Tailscale, la liste des objets peut dépasser le délai
+            // court alors que l'état répond : le repli doit inclure le
+            // capteur chambre U1 et être retenté, pas figé sans lui.
+            discoveryFallback = true;
+            nextDiscoveryRetryAt = System.currentTimeMillis() + 15000;
             selected.clear();
             String[] fallback = {"print_stats", "virtual_sdcard", "display_status",
                     "toolhead", "extruder", "extruder1", "extruder2", "extruder3",
                     "heater_bed"};
+            if (!fallbackChamberRejected) {
+                selected.add("temperature_sensor cavity");
+            }
             for (String name : fallback) {
                 selected.add(name);
             }
@@ -2855,11 +2875,21 @@ public class MainActivity extends Activity {
         return new String(httpGetBytes(url, statusFlux), "UTF-8");
     }
 
+    private String httpGetText(String url, boolean statusFlux, int timeoutMs)
+            throws Exception {
+        return new String(httpGetBytes(url, statusFlux, timeoutMs), "UTF-8");
+    }
+
     /**
      * GET avec timeouts courts et connexion suivie : stopDashboardPolling
      * peut couper une requête en vol au lieu d'attendre son timeout.
      */
     private byte[] httpGetBytes(String url, boolean statusFlux) throws Exception {
+        return httpGetBytes(url, statusFlux, 2500);
+    }
+
+    private byte[] httpGetBytes(String url, boolean statusFlux, int timeoutMs)
+            throws Exception {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
@@ -2868,8 +2898,8 @@ public class MainActivity extends Activity {
             } else {
                 cameraConnection = connection;
             }
-            connection.setConnectTimeout(2500);
-            connection.setReadTimeout(2500);
+            connection.setConnectTimeout(timeoutMs);
+            connection.setReadTimeout(timeoutMs);
             connection.setUseCaches(false);
             connection.setRequestProperty("Cache-Control", "no-cache");
             connection.setRequestProperty("Pragma", "no-cache");

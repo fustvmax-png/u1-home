@@ -447,6 +447,17 @@ public final class PrinterStatusTest {
         dir.estimatedTimeSeconds = 154 * 60;
         check("écran restant direct préféré", dir.remainingSeconds() == 6840);
 
+        // Chambre U1 : cavity prioritaire, candidat vide ignoré.
+        PrinterStatus cav = PrinterStatus.fromMoonrakerJson(
+                "{\"result\":{\"status\":{"
+                + "\"temperature_sensor chamber\":{},"
+                + "\"temperature_sensor cavity\":{\"temperature\":31.2}}}}");
+        check("chambre cavity", cav.hasChamber
+                && Math.abs(cav.chamberTemperature - 31.2) < 0.01);
+        PrinterStatus none = PrinterStatus.fromMoonrakerJson(
+                "{\"result\":{\"status\":{\"heater_bed\":{\"temperature\":65}}}}");
+        check("chambre absente", !none.hasChamber);
+
         // Parsing métadonnées Moonraker, formes tolérées.
         check("metadata estimated_time", PrinterStatus.parseEstimatedTimeJson(
                 "{\"result\":{\"estimated_time\":9240.5}}") == 9240.5);

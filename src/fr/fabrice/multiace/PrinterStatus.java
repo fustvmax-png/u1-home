@@ -450,19 +450,28 @@ final class PrinterStatus {
             status.bedTarget = asDouble(bed.get("target"), Double.NaN);
         }
 
-        // Cavité/chambre : capteur ou chauffage au nom évocateur, si présent.
+        // Cavité/chambre : meilleur candidat capteur/chauffage au nom
+        // évocateur. Ne pas s'arrêter au premier objet illisible :
+        // via Tailscale, un candidat vide ne doit pas masquer cavity.
+        int bestScore = -1;
         for (Map.Entry<String, Object> entry : objects.entrySet()) {
             String key = entry.getKey().toLowerCase(Locale.ROOT);
-            if ((key.startsWith("temperature_sensor") || key.startsWith("heater_generic"))
-                    && isChamberName(key)) {
-                Map<String, Object> sensor = asMap(entry.getValue());
-                if (sensor != null) {
-                    status.chamberTemperature =
-                            asDouble(sensor.get("temperature"), Double.NaN);
-                    status.chamberTarget = asDouble(sensor.get("target"), Double.NaN);
-                    status.hasChamber = !Double.isNaN(status.chamberTemperature);
-                }
-                break;
+            if (!(key.startsWith("temperature_sensor")
+                    || key.startsWith("heater_generic")
+                    || key.equals("cavity") || key.equals("chamber"))
+                    || !isChamberName(key)) {
+                continue;
+            }
+            Map<String, Object> sensor = asMap(entry.getValue());
+            if (sensor == null) continue;
+            double temp = asDouble(sensor.get("temperature"), Double.NaN);
+            if (Double.isNaN(temp)) continue;
+            int score = chamberScore(key);
+            if (score > bestScore) {
+                bestScore = score;
+                status.chamberTemperature = temp;
+                status.chamberTarget = asDouble(sensor.get("target"), Double.NaN);
+                status.hasChamber = true;
             }
         }
         return status;
@@ -706,12 +715,28 @@ final class PrinterStatus {
     /** Nom d'objet capteur évoquant la cavité/chambre ? */
     static boolean isChamberName(String lowerCaseName) {
         return lowerCaseName.contains("chamber")
+                || lowerCaseName.contains("chambre")
                 || lowerCaseName.contains("cavity")
+                || lowerCaseName.contains("cavite")
                 || lowerCaseName.contains("enclosure")
                 || lowerCaseName.contains("ambient")
                 || lowerCaseName.contains("case")
                 || lowerCaseName.contains("box")
-                || lowerCaseName.contains("interior");
+                || lowerCaseName.contains("interior")
+                || lowerCaseName.contains("inside")
+                || lowerCaseName.contains("room")
+                || lowerCaseName.endsWith(" air")
+                || lowerCaseName.contains("_air")
+                || lowerCaseName.contains("warehouse");
+    }
+
+    private static int chamberScore(String key) {
+        if (key.equals("temperature_sensor cavity")) return 100;
+        if (key.contains("cavity") || key.contains("cavite")) return 90;
+        if (key.contains("chamber") || key.contains("chambre")) return 80;
+        if (key.contains("enclosure")) return 70;
+        if (key.contains("ambient") || key.contains("room")) return 60;
+        return 50;
     }
 
     static boolean isExtruderName(String name) {

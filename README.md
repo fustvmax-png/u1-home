@@ -36,6 +36,9 @@ Testé en impression terminée par [@Brunofly51](https://github.com/Brunofly51) 
 
 <img src="docs/bruno-romy.jpg" width="220" alt="Romy imprimé par Bruno">
 
+Testé depuis l'application par [@pick-fly](https://github.com/pick-fly) :
+<img src="docs/pickfly-test.jpg" width="220" alt="Test par pick-fly">
+
 Merci à [@Brunofly51](https://github.com/Brunofly51) et [@pick-fly](https://github.com/pick-fly).
 
 Licence du slicer intégré : GNU AGPL-3.0, voir `LICENSE` et `SOURCES-AGPL.txt`.

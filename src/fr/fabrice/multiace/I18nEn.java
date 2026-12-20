@@ -1184,6 +1184,9 @@ final class I18nEn {
         m.put("Timelapse assemblé et copié ", "Timelapse assembled and copied ");
         m.put("Timelapse automatique", "Automatic timelapse");
         m.put("Options avant impression", "Options before printing");
+        m.put("Aucune", "None");
+        m.put("activée", "on");
+        m.put("activées", "on");
         m.put("Dynamic flow (calibration du débit)", "Dynamic flow calibration");
         m.put("Nivellement du plateau", "Bed leveling");
         m.put("Timelapse de l’imprimante", "Printer timelapse");

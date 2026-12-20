@@ -218,12 +218,14 @@ final class FilesView extends LinearLayout {
         bannerParams.bottomMargin = dp(10);
         addView(bannerText, bannerParams);
 
-        // Options avant impression visibles dans Fichiers (v11.8),
-        // avant tout lancement, choix mémorisés au toucher.
+        // Options avant impression compactes et repliables dans
+        // Fichiers (v11.9, vidéo Fabrice : le grand bloc fixe
+        // écrasait la liste). Fermées par défaut, une ligne ;
+        // toucher déplie. La confirmation les montre toujours.
         LayoutParams optionsParams = new LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        optionsParams.bottomMargin = dp(10);
-        printOptionsHolder = PrintOptions.inlineView(context);
+        optionsParams.bottomMargin = dp(8);
+        printOptionsHolder = PrintOptions.compactView(context);
         addView(printOptionsHolder.view, optionsParams);
 
         searchInput = new EditText(context);
@@ -297,6 +299,9 @@ final class FilesView extends LinearLayout {
         scrollView = new ScrollView(context);
         scrollView.setFillViewport(true);
         scrollView.setBackgroundColor(COLOR_BG);
+        scrollView.setVerticalFadingEdgeEnabled(false);
+        scrollView.setScrollBarStyle(SCROLLBARS_OUTSIDE_OVERLAY);
+        scrollView.setClipToPadding(true);
         listContainer = new LinearLayout(context);
         listContainer.setOrientation(VERTICAL);
         listContainer.setPadding(0, 0, 0, dp(6));

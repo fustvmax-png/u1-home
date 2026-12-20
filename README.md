@@ -15,6 +15,12 @@
 
 Application Android **non officielle**, non affiliée à Snapmaker, pour piloter une **Snapmaker U1** (firmware étendu paxx12, MultiACE). Android arm64.
 
+- **Accueil** : caméra en direct, impression en cours, températures et têtes T1-T4
+- **Fichiers** : lancer, envoyer et supprimer des G-code
+- **MultiACE** : bobines, couleurs, charger/décharger et séchage
+- **Trancher** : MakerWorld → U1, choix des bobines et slicer intégré
+- **Widgets et notifications** : caméra, impression et alertes
+
 **Slicer expérimental.**
 
 ### Télécharger — v10.4
@@ -39,6 +45,12 @@ Licence du slicer intégré : GNU AGPL-3.0, voir `LICENSE` et `SOURCES-AGPL.txt`
 ## English
 
 **Unofficial** Android app, not affiliated with Snapmaker, to control a **Snapmaker U1** (paxx12 extended firmware, MultiACE). Android arm64.
+
+- **Home**: live camera, current print, temperatures and T1-T4 toolheads
+- **Files**: start, send and delete G-code files
+- **MultiACE**: spools, colours, load/unload and drying
+- **Slice**: MakerWorld → U1, spool selection and built-in slicer
+- **Widgets and notifications**: camera, printing and alerts
 
 **Experimental slicer.**
 

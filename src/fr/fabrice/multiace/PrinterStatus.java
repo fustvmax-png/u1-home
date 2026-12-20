@@ -32,6 +32,8 @@ final class PrinterStatus {
         boolean aceFed;
         /** Origine couleur/matériau : printer, ace, declared ou "". */
         String filamentSource = "";
+        /** Grammes restants déclarés dans l'app, -1 inconnu. */
+        int declaredGrams = -1;
     }
 
     String state = "";              // printing, paused, standby, complete, cancelled, error
@@ -667,6 +669,22 @@ final class PrinterStatus {
      * l'imprimante ni un ACE ne rapportent couleur/matériau.
      * Marquée "declared" : jamais présentée comme lue.
      */
+    void applyDeclaredFull(String[] colors, String[] materials,
+                           String[] brands, String[] subtypes, int[] grams) {
+        applyDeclaredFilaments(colors, materials);
+        for (int i = 0; i < toolheads.size() && i < 4; i++) {
+            Toolhead tool = toolheads.get(i);
+            if (tool.aceFed) continue;
+            if (tool.vendor.isEmpty() && brands != null
+                    && !brands[i].isEmpty()) tool.vendor = brands[i];
+            if (tool.subtype.isEmpty() && subtypes != null
+                    && !subtypes[i].isEmpty()) tool.subtype = subtypes[i];
+            if (grams != null && grams[i] >= 0) {
+                tool.declaredGrams = grams[i];
+            }
+        }
+    }
+
     void applyDeclaredFilaments(String[] colors, String[] materials) {
         for (int i = 0; i < toolheads.size() && i < 4; i++) {
             Toolhead tool = toolheads.get(i);

@@ -121,6 +121,10 @@ public class MainActivity extends Activity {
     private Button cameraPhotoButton;
     private ScrollView aceScroll;
     private MultiAceNativeView aceView;
+    private ScrollView normalHeadsScroll;
+    private NormalHeadsView normalHeadsView;
+    private volatile int multiAceAvailability =
+            MultiAceAvailabilityLogic.UNKNOWN;
     private QuickControlsView quickControlsView;
     private LinearLayout headerView;
     private View bottomNavView;
@@ -424,12 +428,19 @@ public class MainActivity extends Activity {
         aceView.setListener(new MultiAceNativeView.Listener() {
             @Override public void onOpenWebPage() { goWebMultiAce(); }
             @Override public void onOpenMySpools() { showMySpools(); }
+            @Override public void onOpenFirmwareConfig() {
+                openFirmwareConfig();
+            }
+            @Override public void onOpenFluidd() { openFluidd(); }
             @Override public void onStateJson(String json) {
                 // Cache partagé : l'Accueil affiche les couleurs des
                 // têtes sans relire l'état tout de suite.
                 lastAceStateJson = json;
                 lastAceFetchAt = System.currentTimeMillis();
                 aceFetchIntervalMs = 10000;
+            }
+            @Override public void onAvailability(int availability) {
+                setMultiAceAvailability(availability);
             }
         });
         // MultiAceNativeView est un contenu long (cartes ACE et
@@ -448,6 +459,27 @@ public class MainActivity extends Activity {
         aceScroll.setVisibility(View.GONE);
         content.addView(aceScroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        normalHeadsView = new NormalHeadsView(this);
+        normalHeadsView.setListener(new NormalHeadsView.Listener() {
+            @Override public void onHeadTap(int head) {
+                showToolheadPanel(head);
+            }
+            @Override public void onOpenFirmwareConfig() {
+                openFirmwareConfig();
+            }
+            @Override public void onOpenFluidd() { openFluidd(); }
+        });
+        normalHeadsScroll = new ScrollView(this);
+        normalHeadsScroll.setFillViewport(true);
+        normalHeadsScroll.setBackgroundColor(COLOR_BG);
+        normalHeadsScroll.addView(normalHeadsView,
+                new ScrollView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+        normalHeadsScroll.setVisibility(View.GONE);
+        content.addView(normalHeadsScroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
 
         historyView = new HistoryView(this);
         historyView.setServerUrl(serverUrl);
@@ -1448,6 +1480,31 @@ public class MainActivity extends Activity {
     // -------------------------------------------------------------- Actions
 
     /** Onglet Accueil : tableau de bord natif. */
+    private boolean multiAceAbsent() {
+        return MultiAceAvailabilityLogic.showNormalHeads(
+                multiAceAvailability);
+    }
+
+    private void setMultiAceAvailability(final int availability) {
+        if (availability == MultiAceAvailabilityLogic.UNKNOWN
+                || availability == multiAceAvailability) return;
+        multiAceAvailability = availability;
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (navItems.size() > 3) {
+                    LinearLayout item = navItems.get(3);
+                    TextView text = (TextView) item.getChildAt(1);
+                    String label = multiAceAbsent()
+                            ? I18n.t("Têtes") : "MultiACE";
+                    text.setText(label);
+                    item.setContentDescription(label);
+                }
+                if (currentTab == TAB_MULTIACE) showTab(TAB_MULTIACE);
+                else updatePolling();
+            }
+        });
+    }
+
     private void goHome() {
         if (serverUrl != null) {
             showTab(TAB_HOME);
@@ -1666,6 +1723,10 @@ public class MainActivity extends Activity {
 
     /** Mes bobines : stock MultiACE par couleur, recherche, filtres, poids. */
     private void showMySpools() {
+        if (multiAceAbsent()) {
+            goMultiAce();
+            return;
+        }
         if (serverUrl == null) {
             showMySpoolsWith(lastAceStateJson, null);
             return;
@@ -1915,10 +1976,17 @@ public class MainActivity extends Activity {
                 I18n.t("Écran de l'imprimante"), new Runnable() {
                     @Override public void run() { goScreen(); }
                 });
-        addMoreTile(row1, holder, R.drawable.ic_nav_multiace,
-                "Page web MultiACE", new Runnable() {
-                    @Override public void run() { goWebMultiAce(); }
-                });
+        if (multiAceAbsent()) {
+            addMoreTile(row1, holder, R.drawable.ic_nav_multiace,
+                    I18n.t("Têtes et bobines"), new Runnable() {
+                        @Override public void run() { goMultiAce(); }
+                    });
+        } else {
+            addMoreTile(row1, holder, R.drawable.ic_nav_multiace,
+                    "Page web MultiACE", new Runnable() {
+                        @Override public void run() { goWebMultiAce(); }
+                    });
+        }
         addMoreTile(row1, holder, R.drawable.ic_nav_history,
                 I18n.t("Historique"), new Runnable() {
                     @Override public void run() { goHistory(); }
@@ -1942,8 +2010,12 @@ public class MainActivity extends Activity {
 
         LinearLayout rowSpools = moreRow(root);
         addMoreTile(rowSpools, holder, R.drawable.ic_nav_multiace,
-                I18n.t("Mes bobines"), new Runnable() {
-                    @Override public void run() { showMySpools(); }
+                multiAceAbsent() ? I18n.t("Têtes et bobines")
+                        : I18n.t("Mes bobines"), new Runnable() {
+                    @Override public void run() {
+                        if (multiAceAbsent()) goMultiAce();
+                        else showMySpools();
+                    }
                 });
 
         // Entretien
@@ -2068,6 +2140,16 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Fluidd : interface web racine de l'imprimante, dans l'app. */
+    private void openFluidd() {
+        if (serverUrl != null) {
+            showTab(TAB_WEB);
+            activeNavIndex = 3;
+            updateNavState();
+            loadPage(ServerConfig.printerHomeUrl(serverUrl));
+        }
+    }
+
     /** Page firmware-config dans l'application (activation Remote Screen). */
     private void openFirmwareConfig() {
         if (serverUrl != null) {
@@ -2094,7 +2176,17 @@ public class MainActivity extends Activity {
         dashboardView.setPrinterMode(tab == TAB_PRINTER);
         screenView.setVisibility(tab == TAB_SCREEN ? View.VISIBLE : View.GONE);
         filesView.setVisibility(tab == TAB_FILES ? View.VISIBLE : View.GONE);
-        aceScroll.setVisibility(tab == TAB_MULTIACE ? View.VISIBLE : View.GONE);
+        aceScroll.setVisibility(tab == TAB_MULTIACE && !multiAceAbsent()
+                ? View.VISIBLE : View.GONE);
+        if (normalHeadsScroll != null) {
+            normalHeadsScroll.setVisibility(
+                    tab == TAB_MULTIACE && multiAceAbsent()
+                            ? View.VISIBLE : View.GONE);
+            if (tab == TAB_MULTIACE && multiAceAbsent()
+                    && normalHeadsView != null) {
+                normalHeadsView.update(lastDashboardStatus);
+            }
+        }
         historyView.setVisibility(tab == TAB_HISTORY ? View.VISIBLE : View.GONE);
         mediaView.setVisibility(tab == TAB_MEDIA ? View.VISIBLE : View.GONE);
         firmwareView.setVisibility(tab == TAB_FIRMWARE ? View.VISIBLE : View.GONE);
@@ -2118,7 +2210,7 @@ public class MainActivity extends Activity {
         }
         updatePolling();
         if (tab == TAB_MULTIACE && previous != TAB_MULTIACE
-                && aceView != null) {
+                && !multiAceAbsent() && aceView != null) {
             // Retour dans l'onglet (y compris depuis la page web
             // MultiACE intégrée) : relire tout de suite les bobines,
             // un changement fait dans la page web doit apparaître
@@ -2136,7 +2228,10 @@ public class MainActivity extends Activity {
                 && serverUrl != null;
         boolean printerVisible = activityResumed && currentTab == TAB_PRINTER
                 && serverUrl != null;
-        if (homeVisible || printerVisible) {
+        boolean normalHeadsVisible = activityResumed
+                && currentTab == TAB_MULTIACE && multiAceAbsent()
+                && serverUrl != null;
+        if (homeVisible || printerVisible || normalHeadsVisible) {
             startDashboardPolling();
             dashboardView.startTicker();
         } else {
@@ -2159,7 +2254,8 @@ public class MainActivity extends Activity {
             }
         }
         if (aceView != null) {
-            if (activityResumed && currentTab == TAB_MULTIACE && serverUrl != null) {
+            if (activityResumed && currentTab == TAB_MULTIACE
+                    && !multiAceAbsent() && serverUrl != null) {
                 aceView.start();
             } else {
                 aceView.stop();
@@ -2234,7 +2330,13 @@ public class MainActivity extends Activity {
             historyView.refresh();
         } else if (currentTab == TAB_MULTIACE) {
             // ↻ : relecture immédiate de l'état des bobines.
-            aceView.refreshNow();
+            if (multiAceAbsent()) {
+                lastAceFetchAt = 0;
+                aceFetchIntervalMs = 0;
+                interruptDashboardThreads();
+            } else {
+                aceView.refreshNow();
+            }
         } else if (currentTab == TAB_MEDIA) {
             mediaView.refresh();
         } else if (currentTab == TAB_FIRMWARE) {
@@ -2626,7 +2728,12 @@ public class MainActivity extends Activity {
                     String aceJson = httpGetText(AceStateParser.cacheBusted(
                             ServerConfig.multiaceStateUrl(serverUrl), now),
                             true);
-                    if (AceStateParser.parse(aceJson).hasData()) {
+                    AceStateParser.State parsedAce =
+                            AceStateParser.parse(aceJson);
+                    if (parsedAce.hasData()) {
+                        setMultiAceAvailability(
+                                MultiAceAvailabilityLogic.fromState(
+                                        parsedAce.parseOk, true));
                         boolean aceChanged =
                                 !aceJson.equals(lastAceStateJson);
                         lastAceStateJson = aceJson;
@@ -2644,6 +2751,9 @@ public class MainActivity extends Activity {
                             ? "" : e.getMessage();
                     aceFetchIntervalMs = message.contains("HTTP 404")
                             ? 60000 : 3000;
+                    setMultiAceAvailability(
+                            MultiAceAvailabilityLogic
+                                    .fromErrorMessage(message));
                     // Matériaux ACE indisponibles : info imprimante
                     // seule, nouvel essai au cycle prévu.
                 }
@@ -2741,6 +2851,9 @@ public class MainActivity extends Activity {
             @Override public void run() {
                 if (generation == dashboardGeneration && dashboardView != null) {
                     dashboardView.update(status, true, null);
+                    if (normalHeadsView != null) {
+                        normalHeadsView.update(status);
+                    }
                 }
             }
         });
@@ -2977,26 +3090,79 @@ public class MainActivity extends Activity {
         return "declared_filaments_" + (profile == null ? "none" : profile.id);
     }
 
+    private String declaredFullPrefKey() {
+        PrinterProfiles.Profile profile = PrinterProfiles.active(this);
+        return "declared_spools_full_"
+                + (profile == null ? "none" : profile.id);
+    }
+
+    private void loadDeclaredFull(String[] colors, String[] materials,
+                                  String[] brands, String[] subtypes,
+                                  int[] grams) {
+        android.content.SharedPreferences prefs =
+                getSharedPreferences(ServerConfig.PREFS, MODE_PRIVATE);
+        ToolheadFilamentLogic.decodeDeclaredFull(
+                prefs.getString(declaredFullPrefKey(), ""), colors,
+                materials, brands, subtypes, grams);
+        // Ancienne déclaration couleur/matière : la garder si la
+        // complète est vide pour cette tête.
+        String[] oldColors = new String[4];
+        String[] oldMaterials = new String[4];
+        ToolheadFilamentLogic.decodeDeclared(
+                prefs.getString(declaredPrefKey(), ""),
+                oldColors, oldMaterials);
+        for (int i = 0; i < 4; i++) {
+            if (colors[i].isEmpty()) colors[i] = oldColors[i];
+            if (materials[i].isEmpty()) materials[i] = oldMaterials[i];
+        }
+    }
+
     private void applyDeclaredToStatus(PrinterStatus status) {
         String[] colors = new String[4];
         String[] materials = new String[4];
-        ToolheadFilamentLogic.decodeDeclared(
-                getSharedPreferences(ServerConfig.PREFS, MODE_PRIVATE)
-                        .getString(declaredPrefKey(), ""), colors, materials);
-        status.applyDeclaredFilaments(colors, materials);
+        String[] brands = new String[4];
+        String[] subtypes = new String[4];
+        int[] grams = new int[4];
+        loadDeclaredFull(colors, materials, brands, subtypes, grams);
+        status.applyDeclaredFull(colors, materials, brands, subtypes,
+                grams);
     }
 
     private void saveDeclared(int head, String color, String material) {
         String[] colors = new String[4];
         String[] materials = new String[4];
-        android.content.SharedPreferences prefs =
-                getSharedPreferences(ServerConfig.PREFS, MODE_PRIVATE);
-        ToolheadFilamentLogic.decodeDeclared(
-                prefs.getString(declaredPrefKey(), ""), colors, materials);
+        String[] brands = new String[4];
+        String[] subtypes = new String[4];
+        int[] grams = new int[4];
+        loadDeclaredFull(colors, materials, brands, subtypes, grams);
+        saveDeclaredFull(head, color, material, brands[head],
+                subtypes[head], grams[head]);
+    }
+
+    private void saveDeclaredFull(int head, String color, String material,
+                                  String brand, String subtype, int grams) {
+        String[] colors = new String[4];
+        String[] materials = new String[4];
+        String[] brands = new String[4];
+        String[] subtypes = new String[4];
+        int[] weights = new int[4];
+        loadDeclaredFull(colors, materials, brands, subtypes, weights);
         colors[head] = color;
         materials[head] = material;
-        prefs.edit().putString(declaredPrefKey(),
-                ToolheadFilamentLogic.encodeDeclared(colors, materials)).apply();
+        brands[head] = brand;
+        subtypes[head] = subtype;
+        weights[head] = grams;
+        android.content.SharedPreferences prefs =
+                getSharedPreferences(ServerConfig.PREFS, MODE_PRIVATE);
+        prefs.edit()
+                .putString(declaredPrefKey(),
+                        ToolheadFilamentLogic.encodeDeclared(
+                                colors, materials))
+                .putString(declaredFullPrefKey(),
+                        ToolheadFilamentLogic.encodeDeclaredFull(
+                                colors, materials, brands, subtypes,
+                                weights))
+                .apply();
     }
 
     private void passDeclaredToMaker() {
@@ -3040,6 +3206,16 @@ public class MainActivity extends Activity {
             info.append(I18n.t("\nCouleur/matériau déclarés dans l'application ")
                     + I18n.t("(pas lus sur l'imprimante)."));
         }
+        if (!tool.vendor.isEmpty() || !tool.subtype.isEmpty()) {
+            info.append("\n").append(tool.vendor);
+            if (!tool.subtype.isEmpty()) {
+                info.append(" ").append(tool.subtype);
+            }
+        }
+        if (tool.declaredGrams >= 0) {
+            info.append("\n").append(I18n.t("Quantité déclarée : "))
+                    .append(tool.declaredGrams).append(" g");
+        }
         info.append("\nBuse : ").append(
                 PrinterStatus.formatTemperature(tool.temperature));
         if (tool.aceFed) {
@@ -3060,7 +3236,7 @@ public class MainActivity extends Activity {
         }
         final String[] actions = {I18n.t("↓ Charger un filament"),
                 I18n.t("↑ Décharger le filament"),
-                I18n.t("Déclarer couleur et matériau")};
+                I18n.t("Choisir la bobine (couleur, matière…)")};
         new AlertDialog.Builder(this)
                 .setTitle(I18n.t("Tête T") + (head + 1))
                 .setMessage(info.toString())
@@ -3095,7 +3271,7 @@ public class MainActivity extends Activity {
                         new android.content.DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     android.content.DialogInterface d, int which) {
-                                chooseColor(head, action,
+                                chooseBrand(head, action,
                                         ToolheadFilamentLogic.MATERIALS[which]);
                             }
                         })
@@ -3103,32 +3279,183 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void chooseColor(final int head, final int action,
+    private void chooseBrand(final int head, final int action,
                              final String material) {
         new AlertDialog.Builder(this)
-                .setTitle(I18n.t("Couleur de la bobine"))
-                .setItems(I18n.tArray(ToolheadFilamentLogic.COLOR_NAMES),
+                .setTitle(I18n.t("Marque de la bobine"))
+                .setItems(ToolheadFilamentLogic.BRANDS,
                         new android.content.DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     android.content.DialogInterface d, int which) {
-                                String color =
-                                        ToolheadFilamentLogic.COLOR_HEX[which];
-                                if (action == ToolheadFilamentLogic.ACTION_LOAD) {
-                                    confirmToolheadLoad(head, material, color);
-                                } else {
-                                    declareToolheadFilament(head, material, color);
-                                }
+                                chooseSubtype(head, action, material,
+                                        ToolheadFilamentLogic.BRANDS[which]);
                             }
                         })
                 .setNegativeButton(I18n.t("Annuler"), null)
                 .show();
     }
 
+    private void chooseSubtype(final int head, final int action,
+                               final String material, final String brand) {
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.t("Type de filament"))
+                .setItems(ToolheadFilamentLogic.SUBTYPES,
+                        new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(
+                                    android.content.DialogInterface d, int which) {
+                                chooseQuantity(head, action, material, brand,
+                                        ToolheadFilamentLogic.SUBTYPES[which]);
+                            }
+                        })
+                .setNegativeButton(I18n.t("Annuler"), null)
+                .show();
+    }
+
+    private void chooseQuantity(final int head, final int action,
+                                final String material, final String brand,
+                                final String subtype) {
+        String[] colors = new String[4];
+        String[] materials = new String[4];
+        String[] brands = new String[4];
+        String[] subtypes = new String[4];
+        int[] grams = new int[4];
+        loadDeclaredFull(colors, materials, brands, subtypes, grams);
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setText(String.valueOf(grams[head] >= 0 ? grams[head] : 1000));
+        input.setSelectAllOnFocus(true);
+        input.setHint(I18n.t("Grammes restants"));
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.t("Quantité de la bobine"))
+                .setMessage(I18n.t("Grammes restants (0 à 10000). "
+                        + "La quantité reste dans l'application, "
+                        + "l'imprimante reçoit couleur, matière, "
+                        + "marque et type."))
+                .setView(input)
+                .setNegativeButton(I18n.t("Annuler"), null)
+                .setNeutralButton(I18n.t("Sans quantité"),
+                        new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(
+                                    android.content.DialogInterface d, int w) {
+                                chooseColor(head, action, material, brand,
+                                        subtype, -1);
+                            }
+                        })
+                .setPositiveButton(I18n.t("Valider"),
+                        new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(
+                                    android.content.DialogInterface d, int w) {
+                                int weight;
+                                try {
+                                    weight = Integer.parseInt(
+                                            input.getText().toString().trim());
+                                } catch (Exception e) {
+                                    weight = -2;
+                                }
+                                if (weight < 0 || weight > 10000) {
+                                    Toast.makeText(MainActivity.this,
+                                            I18n.t("Quantité hors limites : "
+                                                    + "0 à 10000 g."),
+                                            Toast.LENGTH_LONG).show();
+                                    chooseQuantity(head, action, material,
+                                            brand, subtype);
+                                    return;
+                                }
+                                chooseColor(head, action, material, brand,
+                                        subtype, weight);
+                            }
+                        })
+                .show();
+    }
+
+    private void chooseColor(final int head, final int action,
+                             final String material, final String brand,
+                             final String subtype, final int grams) {
+        CharSequence[] names = I18n.tArray(
+                ToolheadFilamentLogic.COLOR_NAMES);
+        String[] items = new String[names.length + 1];
+        for (int i = 0; i < names.length; i++) {
+            items[i] = names[i].toString();
+        }
+        items[names.length] = I18n.t("Couleur personnalisée…");
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.t("Couleur de la bobine"))
+                .setItems(items,
+                        new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(
+                                    android.content.DialogInterface d, int which) {
+                                if (which >= ToolheadFilamentLogic
+                                        .COLOR_HEX.length) {
+                                    chooseCustomColor(head, action, material,
+                                            brand, subtype, grams);
+                                    return;
+                                }
+                                finishSpoolChoice(head, action, material,
+                                        brand, subtype, grams,
+                                        ToolheadFilamentLogic.COLOR_HEX[which]);
+                            }
+                        })
+                .setNegativeButton(I18n.t("Annuler"), null)
+                .show();
+    }
+
+    private void chooseCustomColor(final int head, final int action,
+                                   final String material, final String brand,
+                                   final String subtype, final int grams) {
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        input.setHint("#E53935");
+        new AlertDialog.Builder(this)
+                .setTitle(I18n.t("Couleur personnalisée"))
+                .setMessage(I18n.t("Code couleur hexadécimal, "
+                        + "par exemple #E53935."))
+                .setView(input)
+                .setNegativeButton(I18n.t("Annuler"), null)
+                .setPositiveButton(I18n.t("Valider"),
+                        new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(
+                                    android.content.DialogInterface d, int w) {
+                                String color = ToolheadFilamentLogic
+                                        .normalizeColor(input.getText()
+                                                .toString());
+                                if (color.isEmpty()) {
+                                    Toast.makeText(MainActivity.this,
+                                            I18n.t("Couleur illisible, "
+                                                    + "exemple #E53935."),
+                                            Toast.LENGTH_LONG).show();
+                                    chooseCustomColor(head, action, material,
+                                            brand, subtype, grams);
+                                    return;
+                                }
+                                finishSpoolChoice(head, action, material,
+                                        brand, subtype, grams, color);
+                            }
+                        })
+                .show();
+    }
+
+    private void finishSpoolChoice(int head, int action, String material,
+                                   String brand, String subtype, int grams,
+                                   String color) {
+        if (action == ToolheadFilamentLogic.ACTION_LOAD) {
+            confirmToolheadLoad(head, material, brand, subtype, grams, color);
+        } else {
+            saveDeclaredFull(head, color, material, brand, subtype, grams);
+            runToolheadAction(head, ToolheadFilamentLogic.ACTION_DECLARE,
+                    material, color, brand, subtype, grams);
+        }
+    }
+
     private void confirmToolheadLoad(final int head, final String material,
+                                     final String brand,
+                                     final String subtype, final int grams,
                                      final String color) {
         new AlertDialog.Builder(this)
                 .setTitle(I18n.t("Charger T") + (head + 1) + " ?")
-                .setMessage(I18n.t("Bobine ") + material + " " + color + ".\n\n"
+                .setMessage(I18n.t("Bobine ") + brand + " " + material
+                        + " " + subtype + " " + color
+                        + (grams >= 0 ? " · " + grams + " g" : "")
+                        + ".\n\n"
                         + I18n.t("Avant de valider : coupe le bout du filament en ")
                         + I18n.t("biseau (45°) et pousse-le dans l'entrée du ")
                         + "chargeur n°" + (head + 1) + I18n.t(" jusqu'à sentir ")
@@ -3143,7 +3470,8 @@ public class MainActivity extends Activity {
                                     android.content.DialogInterface d, int w) {
                                 runToolheadAction(head,
                                         ToolheadFilamentLogic.ACTION_LOAD,
-                                        material, color);
+                                        material, color, brand, subtype,
+                                        grams);
                             }
                         }).show();
     }
@@ -3167,20 +3495,21 @@ public class MainActivity extends Activity {
                         }).show();
     }
 
-    private void declareToolheadFilament(final int head, final String material,
-                                         final String color) {
-        saveDeclared(head, color, material);
-        runToolheadAction(head, ToolheadFilamentLogic.ACTION_DECLARE,
-                material, color);
-    }
-
     /**
      * Revérifie l'état d'impression juste avant l'envoi, applique les
      * garde-fous, puis envoie le script (feed natif : réponse longue,
      * jusqu'à ~3 min le temps de chauffer).
      */
+    private void runToolheadAction(int head, int action,
+                                   String material, String color) {
+        runToolheadAction(head, action, material, color,
+                "Generic", "Basic", -1);
+    }
+
     private void runToolheadAction(final int head, final int action,
-                                   final String material, final String color) {
+                                   final String material, final String color,
+                                   final String brand, final String subtype,
+                                   final int grams) {
         if (serverUrl == null || toolheadCommandInFlight) {
             return;
         }
@@ -3194,7 +3523,8 @@ public class MainActivity extends Activity {
                 try {
                     String json = httpGetText(ServerConfig.originOf(url)
                             + "/printer/objects/query?print_stats=state"
-                            + "&print_task_config=filament_exist,filament_official",
+                            + "&print_task_config=filament_exist,filament_official"
+                            + "&extruder&extruder1&extruder2&extruder3",
                             true);
                     PrinterStatus fresh = PrinterStatus.fromMoonrakerJson(json);
                     // Têtes absentes de cette réponse ciblée : état
@@ -3203,12 +3533,21 @@ public class MainActivity extends Activity {
                     boolean loaded = false;
                     boolean official = false;
                     boolean aceFed = false;
-                    PrinterStatus last = lastDashboardStatus;
-                    if (last != null && head < last.toolheads.size()) {
-                        PrinterStatus.Toolhead tool = last.toolheads.get(head);
+                    if (head < fresh.toolheads.size()) {
+                        PrinterStatus.Toolhead tool =
+                                fresh.toolheads.get(head);
                         loadedKnown = tool.loadedKnown;
                         loaded = tool.loaded;
                         official = tool.official;
+                    }
+                    PrinterStatus last = lastDashboardStatus;
+                    if (last != null && head < last.toolheads.size()) {
+                        PrinterStatus.Toolhead tool = last.toolheads.get(head);
+                        if (head >= fresh.toolheads.size()) {
+                            loadedKnown = tool.loadedKnown;
+                            loaded = tool.loaded;
+                            official = tool.official;
+                        }
                         aceFed = tool.aceFed;
                     }
                     String refusal = ToolheadFilamentLogic.refusalReason(
@@ -3231,16 +3570,18 @@ public class MainActivity extends Activity {
                         String script;
                         if (action == ToolheadFilamentLogic.ACTION_LOAD) {
                             script = ToolheadFilamentLogic.loadScript(
-                                    head, material, color, official);
+                                    head, material, color, official,
+                                    brand, subtype);
                         } else if (action == ToolheadFilamentLogic.ACTION_UNLOAD) {
                             script = ToolheadFilamentLogic.unloadCommand(head);
                         } else {
                             script = ToolheadFilamentLogic.declareScript(
-                                    head, material, color);
+                                    head, material, color, brand, subtype);
                         }
                         postGcodeScript(url, script, 180000);
                         if (action == ToolheadFilamentLogic.ACTION_LOAD) {
-                            saveDeclared(head, color, material);
+                            saveDeclaredFull(head, color, material,
+                                    brand, subtype, grams);
                             outcome = "T" + (head + 1) + I18n.t(" : chargement terminé. ")
                                     + I18n.t("Vérifie que le filament sort bien ")
                                     + "purge faite.";
@@ -3248,8 +3589,12 @@ public class MainActivity extends Activity {
                             outcome = "T" + (head + 1) + I18n.t(" : déchargement ")
                                     + I18n.t("terminé, enroule la bobine.");
                         } else {
-                            outcome = "T" + (head + 1) + I18n.t(" : couleur et matériau ")
-                                    + I18n.t("enregistrés sur l'imprimante.");
+                            outcome = "T" + (head + 1) + I18n.t(" : bobine ")
+                                    + I18n.t("enregistrée sur l'imprimante.")
+                                    + (grams >= 0
+                                    ? I18n.t(" Quantité gardée dans "
+                                            + "l'application.")
+                                    : "");
                         }
                     }
                 } catch (Exception e) {
@@ -4135,6 +4480,7 @@ public class MainActivity extends Activity {
         // Nouveau profil : aucun état ACE de l'ancienne imprimante
         // ne doit colorer les têtes de la nouvelle.
         lastAceStateJson = null;
+        multiAceAvailability = MultiAceAvailabilityLogic.UNKNOWN;
         lastAceFetchAt = 0;
         aceFetchIntervalMs = 0;
         currentUrl = null;

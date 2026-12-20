@@ -956,6 +956,7 @@ final class I18nEn {
         m.put("Ouvre Réglages → ", "Open Settings → ");
         m.put("Ouvrez U1 Home pour configurer l'adresse", "Open U1 Home to configure the address");
         m.put("Ouvrir firmware-config", "Open firmware-config");
+        m.put("Ouvrir Fluidd", "Open Fluidd");
         m.put("Ouvrir GitHub", "Open GitHub");
         m.put("Ouvrir la page caméra", "Open the camera page");
         m.put("Ouvrir la page du slicer", "Open the slicer page");
@@ -1722,5 +1723,30 @@ final class I18nEn {
         m.put("convertis-le pour ta U1, tranche-le sur le ", "convert it for your U1, slice it on your ");
         m.put("téléphone et imprime depuis l’application.", "phone and print from the app.");
         m.put("Récupère un modèle MakerWorld, ou importe un fichier.", "Get a MakerWorld model, or import a file.");
+        m.put("Têtes", "Heads");
+        m.put("Têtes et bobines", "Heads and spools");
+        m.put("Pas de MultiACE détecté : têtes d'impression normales. Touche une tête pour choisir sa bobine, la couleur et la matière sont envoyées à l'imprimante.", "No MultiACE detected: normal print heads. Tap a head to choose its spool; color and material are sent to the printer.");
+        m.put("Lecture de l'imprimante…", "Reading printer…");
+        m.put("Impression en cours : choix de bobine enregistré dans l'application, envoi à l'imprimante hors impression.", "Print in progress: spool choice saved in the app, sent to the printer when not printing.");
+        m.put("Choisir", "Choose");
+        m.put("Bobine non déclarée", "Spool not declared");
+        m.put("État inconnu", "Unknown state");
+        m.put("Bobine RFID reconnue", "RFID spool recognized");
+        m.put("État chargé/vide inconnu", "Loaded/empty state unknown");
+        m.put("Quantité déclarée : ", "Declared quantity: ");
+        m.put("Choisir la bobine (couleur, matière…)", "Choose spool (color, material…)");
+        m.put("Marque de la bobine", "Spool brand");
+        m.put("Type de filament", "Filament type");
+        m.put("Grammes restants", "Grams remaining");
+        m.put("Grammes restants (0 à 10000). La quantité reste dans l'application, l'imprimante reçoit couleur, matière, marque et type.", "Grams remaining (0 to 10000). Quantity stays in the app; the printer receives color, material, brand and type.");
+        m.put("Sans quantité", "No quantity");
+        m.put("Valider", "Confirm");
+        m.put("Couleur personnalisée…", "Custom color…");
+        m.put("Couleur personnalisée", "Custom color");
+        m.put("Code couleur hexadécimal, par exemple #E53935.", "Hex color code, for example #E53935.");
+        m.put("Couleur illisible, exemple #E53935.", "Unreadable color, example #E53935.");
+        m.put(" : bobine ", ": spool ");
+        m.put("enregistrée sur l'imprimante.", "saved on the printer.");
+        m.put(" Quantité gardée dans l'application.", " Quantity kept in the app.");
     }
 }

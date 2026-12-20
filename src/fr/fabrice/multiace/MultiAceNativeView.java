@@ -68,8 +68,12 @@ final class MultiAceNativeView extends LinearLayout {
     interface Listener {
         void onOpenWebPage();
         void onOpenMySpools();
+        void onOpenFirmwareConfig();
+        void onOpenFluidd();
         /** État brut lu par l'onglet : partagé avec l'Accueil (cache). */
         void onStateJson(String json);
+        /** Présence prouvée, ou absence prouvée (404) seulement. */
+        void onAvailability(int availability);
     }
 
     private static final int COLOR_BG = Color.rgb(11, 13, 16);       // #0B0D10
@@ -223,7 +227,39 @@ final class MultiAceNativeView extends LinearLayout {
         webParams.topMargin = dp(16);
         addView(webButton, webParams);
 
+        addView(linkButton(I18n.t("Ouvrir firmware-config"),
+                new OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (listener != null) listener.onOpenFirmwareConfig();
+                    }
+                }), linkParams());
+        addView(linkButton(I18n.t("Ouvrir Fluidd"),
+                new OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (listener != null) listener.onOpenFluidd();
+                    }
+                }), linkParams());
+
         render();
+    }
+
+    private Button linkButton(String text, OnClickListener click) {
+        Button button = new Button(getContext());
+        button.setText(text);
+        button.setAllCaps(false);
+        button.setTextColor(COLOR_TEXT);
+        button.setTextSize(15);
+        button.setBackground(rounded(Color.rgb(35, 41, 52), 12));
+        button.setPadding(dp(16), dp(13), dp(16), dp(13));
+        button.setOnClickListener(click);
+        return button;
+    }
+
+    private LayoutParams linkParams() {
+        LayoutParams params = new LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(12);
+        return params;
     }
 
     void setListener(Listener listener) {
@@ -335,6 +371,8 @@ final class MultiAceNativeView extends LinearLayout {
                     parsed = AceStateParser.parse(json);
                     if (parsed.hasData() && listener != null) {
                         listener.onStateJson(json);
+                        listener.onAvailability(
+                                MultiAceAvailabilityLogic.PRESENT);
                     }
                     if (!parsed.parseOk) {
                         error = I18n.t("Réponse MultiACE illisible. ")
@@ -342,6 +380,11 @@ final class MultiAceNativeView extends LinearLayout {
                         parsed = null;
                     }
                 } catch (HttpStatusException e) {
+                    if (listener != null) {
+                        listener.onAvailability(
+                                MultiAceAvailabilityLogic
+                                        .fromHttpCode(e.code));
+                    }
                     error = e.code == 404
                             ? I18n.t("Service MultiACE introuvable sur cette ")
                                     + I18n.t("imprimante (404). Vérifie que ")

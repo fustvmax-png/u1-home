@@ -25,11 +25,19 @@ public final class ToolheadFilamentTest {
         String[] config = ToolheadFilamentLogic.filamentConfigCommands(
                 1, "PETG", "#e53935");
         check("config identité", config != null && config[0].equals(
-                "SET_PRINT_FILAMENT_CONFIG CONFIG_EXTRUDER=1 VENDOR=Generic"
+                "SET_PRINT_FILAMENT_CONFIG CONFIG_EXTRUDER=1 VENDOR='Generic'"
                         + " FILAMENT_TYPE=PETG FILAMENT_SUBTYPE='Basic'"));
         check("config couleur RGBA", config != null && config[1].equals(
                 "SET_PRINT_FILAMENT_CONFIG CONFIG_EXTRUDER=1"
                         + " FILAMENT_COLOR_RGBA=E53935FF"));
+        String[] branded = ToolheadFilamentLogic.filamentConfigCommands(
+                2, "PLA", "#43D17C", "eSUN", "Matte");
+        check("config marque/type", branded != null && branded[0].contains(
+                "VENDOR='eSUN'") && branded[0].contains(
+                "FILAMENT_SUBTYPE='Matte'"));
+        check("config marque libre refusée",
+                ToolheadFilamentLogic.filamentConfigCommands(
+                        0, "PLA", "#FFFFFF", "X;M112", "Basic") == null);
         check("config matériau libre refusé",
                 ToolheadFilamentLogic.filamentConfigCommands(
                         0, "PLA;M112", "#FFFFFF") == null);
@@ -115,6 +123,20 @@ public final class ToolheadFilamentTest {
         ToolheadFilamentLogic.decodeDeclared("9:#FFFFFF:PLA;garbage",
                 colors2, materials2);
         check("declared invalide ignoré", colors2[0].isEmpty());
+        String[] bc = {"#E53935","","",""};
+        String[] bm = {"PLA","","",""};
+        String[] bb = {"eSUN","","",""};
+        String[] bs = {"Matte","","",""};
+        int[] bg = {850,-1,-1,-1};
+        String full = ToolheadFilamentLogic.encodeDeclaredFull(
+                bc, bm, bb, bs, bg);
+        String[] dc = new String[4]; String[] dm = new String[4];
+        String[] db = new String[4]; String[] ds = new String[4];
+        int[] dg = new int[4];
+        ToolheadFilamentLogic.decodeDeclaredFull(full, dc, dm, db, ds, dg);
+        check("declared full aller-retour", "#E53935".equals(dc[0])
+                && "eSUN".equals(db[0]) && "Matte".equals(ds[0])
+                && dg[0] == 850);
         check("label ace", "ACE".equals(
                 ToolheadFilamentLogic.stateLabel(true, true, true, "ace")));
         check("label vide", "Vide".equals(

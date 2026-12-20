@@ -50,6 +50,15 @@ final class ToolheadFilamentLogic {
             "Blanc", "Noir", "Gris", "Argent", "Rouge", "Orange",
             "Jaune", "Vert vif", "Vert foncé", "Bleu", "Bleu foncé",
             "Violet", "Rose", "Marron", "Beige", "Transparent"};
+    /** Marques proposées (liste fermée, aucun texte libre en G-code). */
+    static final String[] BRANDS = {
+            "Generic", "Snapmaker", "eSUN", "Polymaker", "Bambu Lab",
+            "Sunlu", "Elegoo", "Creality", "Prusament", "Overture"};
+    /** Sous-types proposés (liste fermée). */
+    static final String[] SUBTYPES = {
+            "Basic", "Matte", "Silk", "High Speed", "CF", "GF",
+            "Wood", "Metal", "Glow", "Translucent"};
+
     static final String[] COLOR_HEX = {
             "#FFFFFF", "#1A1A1A", "#8A8D93", "#C0C4CC", "#E53935",
             "#FB8C00", "#FDD835", "#43D17C", "#1E7B34", "#1E88E5",
@@ -75,27 +84,55 @@ final class ToolheadFilamentLogic {
      */
     static String[] filamentConfigCommands(int head, String material,
                                            String colorHex) {
+        return filamentConfigCommands(head, material, colorHex,
+                "Generic", "Basic");
+    }
+
+    static String[] filamentConfigCommands(int head, String material,
+                                           String colorHex, String brand,
+                                           String subtype) {
         checkHead(head);
         String type = normalizeMaterial(material);
         String color = normalizeColor(colorHex);
-        if (type.isEmpty() || color.isEmpty()) {
+        String vendor = normalizeChoice(brand, BRANDS, "Generic");
+        String sub = normalizeChoice(subtype, SUBTYPES, "Basic");
+        if (type.isEmpty() || color.isEmpty()
+                || vendor.isEmpty() || sub.isEmpty()) {
             return null;
         }
         String rgba = color.substring(1) + "FF";
         return new String[]{
                 "SET_PRINT_FILAMENT_CONFIG CONFIG_EXTRUDER=" + head
-                        + " VENDOR=Generic FILAMENT_TYPE=" + type
-                        + " FILAMENT_SUBTYPE='Basic'",
+                        + " VENDOR='" + vendor + "' FILAMENT_TYPE=" + type
+                        + " FILAMENT_SUBTYPE='" + sub + "'",
                 "SET_PRINT_FILAMENT_CONFIG CONFIG_EXTRUDER=" + head
                         + " FILAMENT_COLOR_RGBA=" + rgba};
+    }
+
+    /** Choix exact dans une liste fermée, repli si vide, "" si libre. */
+    static String normalizeChoice(String value, String[] choices,
+                                  String fallback) {
+        if (value == null || value.trim().isEmpty()) return fallback;
+        String wanted = value.trim();
+        for (String choice : choices) {
+            if (choice.equalsIgnoreCase(wanted)) return choice;
+        }
+        return "";
     }
 
     /** Script complet de chargement : déclaration (si permise) + feed. */
     static String loadScript(int head, String material, String colorHex,
                              boolean official) {
+        return loadScript(head, material, colorHex, official,
+                "Generic", "Basic");
+    }
+
+    static String loadScript(int head, String material, String colorHex,
+                             boolean official, String brand, String subtype) {
         StringBuilder script = new StringBuilder();
         if (!official) {
-            String[] config = filamentConfigCommands(head, material, colorHex);
+            String[] config = filamentConfigCommands(head, material,
+                    colorHex, brand, subtype);
             if (config != null) {
                 script.append(config[0]).append('\n').append(config[1])
                         .append('\n');
@@ -106,7 +143,13 @@ final class ToolheadFilamentLogic {
     }
 
     static String declareScript(int head, String material, String colorHex) {
-        String[] config = filamentConfigCommands(head, material, colorHex);
+        return declareScript(head, material, colorHex, "Generic", "Basic");
+    }
+
+    static String declareScript(int head, String material, String colorHex,
+                                String brand, String subtype) {
+        String[] config = filamentConfigCommands(head, material, colorHex,
+                brand, subtype);
         return config == null ? null : config[0] + "\n" + config[1];
     }
 
@@ -307,6 +350,65 @@ final class ToolheadFilamentLogic {
             }
             colors[head] = normalizeColor(fields[1]);
             materials[head] = normalizeMaterial(fields[2]);
+        }
+    }
+
+    /**
+     * Déclaration complète locale : couleur, matière, marque,
+     * sous-type, grammes restants (-1 inconnu). Format par tête
+     * « head:#RRGGBB:PLA:Generic:Basic:850 ». La quantité n'a pas
+     * de champ connu dans print_task_config : elle reste dans
+     * l'application, jamais inventée côté imprimante.
+     */
+    static String encodeDeclaredFull(String[] colors, String[] materials,
+                                     String[] brands, String[] subtypes,
+                                     int[] grams) {
+        StringBuilder out = new StringBuilder();
+        for (int head = 0; head < 4; head++) {
+            String color = colors != null && head < colors.length
+                    ? normalizeColor(colors[head]) : "";
+            String material = materials != null && head < materials.length
+                    ? normalizeMaterial(materials[head]) : "";
+            String brand = brands != null && head < brands.length
+                    ? normalizeChoice(brands[head], BRANDS, "") : "";
+            String subtype = subtypes != null && head < subtypes.length
+                    ? normalizeChoice(subtypes[head], SUBTYPES, "") : "";
+            int weight = grams != null && head < grams.length
+                    ? grams[head] : -1;
+            if (weight < 0 || weight > 10000) weight = -1;
+            if (color.isEmpty() && material.isEmpty() && brand.isEmpty()
+                    && subtype.isEmpty() && weight < 0) continue;
+            if (out.length() > 0) out.append(';');
+            out.append(head).append(':').append(color).append(':')
+                    .append(material).append(':').append(brand)
+                    .append(':').append(subtype).append(':').append(weight);
+        }
+        return out.toString();
+    }
+
+    static void decodeDeclaredFull(String encoded, String[] colors,
+                                   String[] materials, String[] brands,
+                                   String[] subtypes, int[] grams) {
+        for (int i = 0; i < 4; i++) {
+            colors[i] = ""; materials[i] = ""; brands[i] = "";
+            subtypes[i] = ""; grams[i] = -1;
+        }
+        if (encoded == null) return;
+        for (String part : encoded.split(";")) {
+            String[] f = part.split(":", -1);
+            if (f.length != 6) continue;
+            int head;
+            try { head = Integer.parseInt(f[0].trim()); }
+            catch (Exception e) { continue; }
+            if (head < 0 || head > 3) continue;
+            colors[head] = normalizeColor(f[1]);
+            materials[head] = normalizeMaterial(f[2]);
+            brands[head] = normalizeChoice(f[3], BRANDS, "");
+            subtypes[head] = normalizeChoice(f[4], SUBTYPES, "");
+            try {
+                int weight = Integer.parseInt(f[5].trim());
+                grams[head] = weight >= 0 && weight <= 10000 ? weight : -1;
+            } catch (Exception e) { grams[head] = -1; }
         }
     }
 

@@ -1052,6 +1052,7 @@ final class MultiAceNativeView extends LinearLayout {
             for (AceStateParser.AceUnit ace : lastState.aces)
                 for (AceStateParser.Slot item : ace.slots) if (!item.isEmpty()) stock.add(item);
         }
+        AceStateParser.sortSlotsByColor(stock);
         if (stock.isEmpty()) {
             TextView empty = new TextView(getContext());
             empty.setText(I18n.t("Aucune bobine lue dans le stock."));

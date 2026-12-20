@@ -32,6 +32,7 @@ public final class SlicerLogicTest {
     public static void main(String[] args) throws Exception {
         testEmbedKeepsAuthorAndAddsU1();
         testEmbedOverrides();
+        testFastObjectSupports();
         testEmbedWithoutSettings();
         testDefaultsAndFormatting();
         testHeavyTriangles();
@@ -121,6 +122,7 @@ public final class SlicerLogicTest {
         overrides.infillPercent = 30;
         overrides.wallLoops = 4;
         overrides.supports = 1;
+        overrides.fast = true;
         SlicerLogic.EmbedResult result = SlicerLogic.embed(source,
                 PRINTER, PROCESS, FILAMENT, overrides, 1);
         check(result.ok, "embed overrides ok");
@@ -131,6 +133,101 @@ public final class SlicerLogicTest {
         check("4".equals(result.config.get("wall_loops")), "parois choisies");
         check("1".equals(result.config.get("enable_support")),
                 "supports choisis");
+        check("0".equals(result.config.get("enable_arc_fitting")),
+                "mode rapide sans arcs");
+        check("0.05".equals(result.config.get("resolution")),
+                "mode rapide resolution");
+        check("normal(auto)".equals(result.config.get("support_type")),
+                "mode rapide supports normaux");
+        check("snug".equals(result.config.get("support_style")),
+                "mode rapide supports snug");
+    }
+
+
+    private static void testFastObjectSupports() throws Exception {
+        String settings = "{\"layer_height\":\"0.2\","
+                + "\"enable_support\":\"1\","
+                + "\"support_type\":\"tree(auto)\","
+                + "\"wall_generator\":\"arachne\","
+                + "\"sparse_infill_pattern\":\"gyroid\","
+                + "\"fuzzy_skin\":\"external\","
+                + "\"ironing_type\":\"top surfaces\","
+                + "\"adaptive_layer_height\":\"1\","
+                + "\"resolution\":\"0.012\","
+                + "\"filament_colour\":[\"#FFFFFF\"]}";
+        String modelSettings = "<config>"
+                + "<object id=\"2\">"
+                + "<metadata key=\"name\" value=\"tree frog\"/>"
+                + "<metadata key=\"extruder\" value=\"1\"/>"
+                + "<metadata key=\"support_type\" "
+                + "value=\"tree(auto)\"/>"
+                + "<metadata key=\"support_style\" "
+                + "value=\"organic\"/>"
+                + "<part id=\"3\" support_type=\"tree(manual)\" "
+                + "support_style=\"tree_strong\"/>"
+                + "<metadata key=\"wall_generator\" "
+                + "value=\"arachne\"/>"
+                + "<metadata key=\"sparse_infill_pattern\" "
+                + "value=\"gyroid\"/>"
+                + "<metadata key=\"fuzzy_skin\" "
+                + "value=\"external\"/>"
+                + "</object></config>";
+        byte[] source = make3mf(settings, false, modelSettings);
+        byte[] sourceBefore = source.clone();
+        SlicerLogic.Overrides fast = new SlicerLogic.Overrides();
+        fast.supports = 1;
+        fast.fast = true;
+        SlicerLogic.EmbedResult result = SlicerLogic.embed(source,
+                PRINTER, PROCESS, FILAMENT, fast, 1);
+        check(result.ok, "embed rapide objets ok: " + result.error);
+        check(result.fastObjectSupportChanges == 7,
+                "7 reglages couteux par objet convertis");
+        String converted = readEntry(result.data,
+                "Metadata/model_settings.config");
+        check(converted != null
+                && converted.contains("key=\"support_type\" "
+                        + "value=\"normal(auto)\"")
+                && converted.contains("key=\"support_style\" "
+                        + "value=\"snug\"")
+                && converted.contains("support_type=\"normal(auto)\"")
+                && converted.contains("support_style=\"snug\""),
+                "supports arbre objets vers normaux snug");
+        check(converted != null
+                && converted.contains("key=\"wall_generator\" "
+                        + "value=\"classic\"")
+                && converted.contains(
+                        "key=\"sparse_infill_pattern\" "
+                                + "value=\"grid\"")
+                && converted.contains("key=\"fuzzy_skin\" "
+                        + "value=\"none\""),
+                "arachne gyroid fuzzy objets simplifies");
+        check("classic".equals(result.config.get("wall_generator"))
+                && "grid".equals(
+                        result.config.get("sparse_infill_pattern"))
+                && "none".equals(result.config.get("fuzzy_skin"))
+                && "no ironing".equals(
+                        result.config.get("ironing_type"))
+                && "0".equals(
+                        result.config.get("adaptive_layer_height")),
+                "mode rapide global point fort");
+        check(converted != null && converted.contains("tree frog")
+                && converted.contains("key=\"extruder\" value=\"1\""),
+                "nom tree et extrudeur objets inchanges");
+        check(java.util.Arrays.equals(source, sourceBefore),
+                "fichier source non modifie mode rapide");
+        check("<model><resources/></model>".equals(readEntry(
+                result.data, "3D/3dmodel.model")),
+                "geometrie inchangée mode rapide");
+
+        SlicerLogic.Overrides normal = new SlicerLogic.Overrides();
+        normal.supports = 1;
+        SlicerLogic.EmbedResult untouched = SlicerLogic.embed(source,
+                PRINTER, PROCESS, FILAMENT, normal, 1);
+        check(untouched.ok
+                && untouched.fastObjectSupportChanges == 0
+                && modelSettings.equals(readEntry(untouched.data,
+                        "Metadata/model_settings.config")),
+                "hors mode rapide model_settings intact");
     }
 
     private static void testEmbedWithoutSettings() throws Exception {
@@ -169,12 +266,20 @@ public final class SlicerLogicTest {
 
     private static byte[] make3mf(String settings, boolean withGcode)
             throws Exception {
+        return make3mf(settings, withGcode, null);
+    }
+
+    private static byte[] make3mf(String settings, boolean withGcode,
+            String modelSettings) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ZipOutputStream zip = new ZipOutputStream(out);
         write(zip, "3D/3dmodel.model",
                 "<model><resources/></model>");
         if (settings != null) {
             write(zip, "Metadata/project_settings.config", settings);
+        }
+        if (modelSettings != null) {
+            write(zip, "Metadata/model_settings.config", modelSettings);
         }
         if (withGcode) {
             write(zip, "Metadata/plate_1.gcode", "G28\n");

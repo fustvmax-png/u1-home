@@ -22,6 +22,7 @@ public final class ColorAssignmentLogicTest {
         testMappingChangedRequiresReslice();
         testNextHeadAndDuplicates();
         testGcodeFilamentTypesParsing();
+        testSpoolColorSort();
         testAvailableSpoolsOneAce();
         testAvailableSpoolsManyAcesDynamic();
         testManualSpoolsWithoutAce();
@@ -233,6 +234,29 @@ public final class ColorAssignmentLogicTest {
         return ace;
     }
 
+
+    private static void testSpoolColorSort() {
+        java.util.List<AceStateParser.Slot> slots =
+                new java.util.ArrayList<>();
+        slots.add(slot(0, 0, "PLA", "#0000FF"));
+        slots.add(slot(0, 1, "PLA", "#000000"));
+        slots.add(slot(0, 2, "PLA", "#00FF00"));
+        slots.add(slot(0, 3, "PLA", "#FFFFFF"));
+        slots.add(slot(1, 0, "PLA", "#FF0000"));
+        slots.add(slot(1, 1, "PLA", "#808080"));
+        slots.add(slot(1, 2, "PLA", ""));
+        slots.add(slot(1, 3, "PLA", "#FFFF00"));
+        AceStateParser.sortSlotsByColor(slots);
+        StringBuilder order = new StringBuilder();
+        for (AceStateParser.Slot slot : slots) {
+            if (order.length() > 0) order.append(',');
+            order.append(slot.color.isEmpty() ? "?" : slot.color);
+        }
+        check("#FFFFFF,#808080,#000000,#FF0000,#FFFF00,"
+                .concat("#00FF00,#0000FF,?").equals(order.toString()),
+                "bobines neutres puis arc-en-ciel: " + order);
+    }
+
     private static void testAvailableSpoolsOneAce() {
         AceStateParser.State state = new AceStateParser.State();
         state.parseOk = true;
@@ -255,15 +279,19 @@ public final class ColorAssignmentLogicTest {
         java.util.List<ColorAssignmentLogic.AvailableSpool> choices =
                 ColorAssignmentLogic.availableSpools(state, 1);
         check(choices.size() == 4, "1 ACE = 4 emplacements listes");
-        check(choices.get(0).alreadyLoaded()
-                && choices.get(0).targetHead == 0,
+        check("#FFFFFF".equals(choices.get(0).slot.color)
+                && "#808080".equals(choices.get(1).slot.color)
+                && "#00FF00".equals(choices.get(2).slot.color),
+                "choix bobine range par couleur");
+        check(choices.get(1).alreadyLoaded()
+                && choices.get(1).targetHead == 0,
                 "bobine chargee -> sa tete T1");
-        check(choices.get(1).selectable()
-                && choices.get(1).targetHead == 1,
+        check(choices.get(0).selectable()
+                && choices.get(0).targetHead == 1,
                 "bobine libre -> tete choisie T2 a charger");
-        check(!choices.get(2).selectable(), "emplacement vide grise");
+        check(!choices.get(3).selectable(), "emplacement vide grise");
         check(ColorAssignmentLogic.availableSpoolLabel(state,
-                choices.get(1)).contains(
+                choices.get(0)).contains(
                         "ACE 1 · emplacement 2 · PLA #FFFFFF · 94 % · 942 g · à charger sur T2"),
                 "libelle bobine quantite: "
                         + ColorAssignmentLogic.availableSpoolLabel(
@@ -271,7 +299,7 @@ public final class ColorAssignmentLogicTest {
         // Mode multi : emplacement N -> tete N imposee.
         state.mode = "multi";
         choices = ColorAssignmentLogic.availableSpools(state, 1);
-        check(choices.get(3).targetHead == 3,
+        check(choices.get(2).targetHead == 3,
                 "mode multi emplacement 4 -> T4");
     }
 
@@ -290,17 +318,17 @@ public final class ColorAssignmentLogicTest {
         java.util.List<ColorAssignmentLogic.AvailableSpool> choices =
                 ColorAssignmentLogic.availableSpools(state, 2);
         check(choices.size() == 3
-                && choices.get(0).slot.aceIndex == 0
-                && choices.get(1).slot.aceIndex == 1
-                && choices.get(2).slot.aceIndex == 2,
-                "ACE tries 1,2,3");
-        check(!choices.get(1).selectable(),
+                && choices.get(0).slot.aceIndex == 2
+                && choices.get(1).slot.aceIndex == 0
+                && choices.get(2).slot.aceIndex == 1,
+                "multi ACE range par couleur");
+        check(!choices.get(2).selectable(),
                 "ACE non connecte non selectionnable");
-        check(choices.get(2).selectable()
-                && choices.get(2).targetHead == 2,
+        check(choices.get(0).selectable()
+                && choices.get(0).targetHead == 2,
                 "3e ACE utilisable vers tete choisie");
         check(ColorAssignmentLogic.availableSpoolLabel(state,
-                choices.get(2)).startsWith("ACE 3 · emplacement 1"),
+                choices.get(0)).startsWith("ACE 3 · emplacement 1"),
                 "libelle ACE 3");
     }
 

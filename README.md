@@ -18,17 +18,17 @@ Application Android **non officielle**, non affiliée à Snapmaker, pour piloter
 - **Accueil** : caméra en direct, impression en cours, températures et têtes T1-T4
 - **Fichiers** : lancer, envoyer et supprimer des G-code
 - **MultiACE ou Têtes** : selon votre imprimante, bobines, couleurs et séchage, avec accès firmware-config et Fluidd
-- **Trancher** : MakerWorld → U1, choix des bobines et slicer intégré
+- **Trancher** : MakerWorld → U1 en parcours guidé, choix des bobines, mode rapide et slicer intégré
 - **Widgets et notifications** : caméra, impression et alertes
 
 **Slicer expérimental.**
 
-### Télécharger — v12.2
+### Télécharger — v12.5
 
-https://github.com/fustvmax-png/u1-home/releases/tag/v12.2
+https://github.com/fustvmax-png/u1-home/releases/tag/v12.5
 
-- **Français** : https://github.com/fustvmax-png/u1-home/releases/download/v12.2/U1Home122FR.apk
-- **English** : https://github.com/fustvmax-png/u1-home/releases/download/v12.2/U1Home122EN.apk
+- **Français** : https://github.com/fustvmax-png/u1-home/releases/download/v12.5/U1Home125FR.apk
+- **English** : https://github.com/fustvmax-png/u1-home/releases/download/v12.5/U1Home125EN.apk
 
 Chacun configure sa propre imprimante au premier lancement.
 
@@ -52,17 +52,17 @@ Licence du slicer intégré : GNU AGPL-3.0, voir `LICENSE` et `SOURCES-AGPL.txt`
 - **Home**: live camera, current print, temperatures and T1-T4 toolheads
 - **Files**: start, send and delete G-code files
 - **MultiACE or Toolheads**: depending on your printer, spools, colours and drying, with firmware-config and Fluidd access
-- **Slice**: MakerWorld → U1, spool selection and built-in slicer
+- **Slice**: guided MakerWorld → U1 flow, spool selection, fast mode and built-in slicer
 - **Widgets and notifications**: camera, printing and alerts
 
 **Experimental slicer.**
 
-### Download — v12.2
+### Download — v12.5
 
-https://github.com/fustvmax-png/u1-home/releases/tag/v12.2
+https://github.com/fustvmax-png/u1-home/releases/tag/v12.5
 
-- **English**: https://github.com/fustvmax-png/u1-home/releases/download/v12.2/U1Home122EN.apk
-- **Français**: https://github.com/fustvmax-png/u1-home/releases/download/v12.2/U1Home122FR.apk
+- **English**: https://github.com/fustvmax-png/u1-home/releases/download/v12.5/U1Home125EN.apk
+- **Français**: https://github.com/fustvmax-png/u1-home/releases/download/v12.5/U1Home125FR.apk
 
 Everyone configures their own printer on first launch.
 

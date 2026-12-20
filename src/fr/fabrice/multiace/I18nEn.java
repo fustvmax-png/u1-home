@@ -28,6 +28,21 @@ final class I18nEn {
 
     private static void part0(Map<String, String> m) {
         m.put("Plateau libre et propre ?", "Is the bed clear and clean?");
+        m.put("Changer de modèle", "Change model");
+        m.put("● 1 Télécharger   ○ 2 Convertir   ○ 3 Trancher", "● 1 Download   ○ 2 Convert   ○ 3 Slice");
+        m.put("✓ 1 Télécharger   ● 2 Convertir   ○ 3 Trancher", "✓ 1 Download   ● 2 Convert   ○ 3 Slice");
+        m.put("✓ 1 Télécharger   ✓ 2 Convertir   ● 3 Trancher", "✓ 1 Download   ✓ 2 Convert   ● 3 Slice");
+        m.put("Télécharge ou importe un modèle : la conversion partira toute seule.", "Download or import a model: conversion will start automatically.");
+        m.put("Conversion automatique pour la U1, puis passage direct au trancheur.", "Automatic conversion for the U1, then straight to the slicer.");
+        m.put("Choisis le plateau, les couleurs et les bobines, puis touche Trancher ici.", "Choose the plate, colours and spools, then tap Slice here.");
+        m.put("Modèle reçu. Conversion automatique pour la U1…", "Model received. Automatic conversion for the U1…");
+        m.put("Prêt à trancher : choisis le plateau, les couleurs et les bobines.", "Ready to slice: choose the plate, colours and spools.");
+        m.put("Modèle reçu : ", "Model received: ");
+        m.put(". Lecture puis conversion automatique…", ". Reading, then automatic conversion…");
+        m.put("La conversion automatique se termine, puis le trancheur s’ouvre ici.", "Automatic conversion is finishing, then the slicer opens here.");
+        m.put("Conversion automatique pour la U1…", "Automatic conversion for the U1…");
+        m.put("Converti : ", "Converted: ");
+        m.put(". Passage au trancheur…", ". Moving to the slicer…");
         m.put("U1 Home — surveillance", "U1 Home — monitoring");
         m.put(" h d'impression", " h of printing");
         m.put(" · à ", " · at ");
@@ -1125,6 +1140,8 @@ final class I18nEn {
         m.put("Supports : auteur", "Supports: author");
         m.put("Supports : non", "Supports: no");
         m.put("Supports : oui", "Supports: yes");
+        m.put("Tranchage rapide : oui", "Fast slicing: yes");
+        m.put("Tranchage rapide : non", "Fast slicing: no");
         m.put("suppression annulée par prudence.", "deletion cancelled to be safe.");
         m.put("Suppression du fichier en cours…", "Deleting file…");
         m.put("Suppression refusée par l’imprimante ", "Deletion refused by the printer ");

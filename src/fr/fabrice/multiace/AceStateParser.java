@@ -31,6 +31,94 @@ final class AceStateParser {
 
     // ------------------------------------------------------------- Modèle
 
+
+    /**
+     * Tri visuel par couleur : neutres (blanc -> gris -> noir),
+     * puis arc-en-ciel par teinte, inconnues en dernier. A couleur
+     * egale : matiere, marque, type, puis ACE/emplacement.
+     */
+    static int compareSlotsByColor(Slot a, Slot b) {
+        double[] ca = colorSortKey(a == null ? "" : a.color);
+        double[] cb = colorSortKey(b == null ? "" : b.color);
+        for (int i = 0; i < ca.length; i++) {
+            int c = Double.compare(ca[i], cb[i]);
+            if (c != 0) return c;
+        }
+        int c = safe(a == null ? "" : a.material)
+                .compareToIgnoreCase(safe(b == null ? "" : b.material));
+        if (c != 0) return c;
+        c = safe(a == null ? "" : a.brand)
+                .compareToIgnoreCase(safe(b == null ? "" : b.brand));
+        if (c != 0) return c;
+        c = safe(a == null ? "" : a.subtype)
+                .compareToIgnoreCase(safe(b == null ? "" : b.subtype));
+        if (c != 0) return c;
+        c = Integer.compare(a == null ? -1 : a.aceIndex,
+                b == null ? -1 : b.aceIndex);
+        return c != 0 ? c : Integer.compare(
+                a == null ? -1 : a.slotIndex,
+                b == null ? -1 : b.slotIndex);
+    }
+
+    static void sortSlotsByColor(List<Slot> slots) {
+        if (slots == null) return;
+        Collections.sort(slots, new Comparator<Slot>() {
+            @Override public int compare(Slot a, Slot b) {
+                return compareSlotsByColor(a, b);
+            }
+        });
+    }
+
+    private static String safe(String text) {
+        return text == null ? "" : text;
+    }
+
+    /** {groupe, teinte, -saturation, -valeur} ; inconnu groupe 2. */
+    private static double[] colorSortKey(String color) {
+        int[] rgb = parseRgb(color);
+        if (rgb == null) {
+            return new double[] {2, 0, 0, 0};
+        }
+        double r = rgb[0] / 255.0;
+        double g = rgb[1] / 255.0;
+        double b = rgb[2] / 255.0;
+        double max = Math.max(r, Math.max(g, b));
+        double min = Math.min(r, Math.min(g, b));
+        double delta = max - min;
+        double saturation = max == 0 ? 0 : delta / max;
+        if (saturation < 0.12) {
+            // Neutres : blanc, argent, gris, noir.
+            return new double[] {0, 0, 0, -max};
+        }
+        double hue;
+        if (delta == 0) {
+            hue = 0;
+        } else if (max == r) {
+            hue = 60 * (((g - b) / delta) % 6);
+        } else if (max == g) {
+            hue = 60 * (((b - r) / delta) + 2);
+        } else {
+            hue = 60 * (((r - g) / delta) + 4);
+        }
+        if (hue < 0) hue += 360;
+        return new double[] {1, hue, -saturation, -max};
+    }
+
+    private static int[] parseRgb(String color) {
+        if (color == null) return null;
+        String text = color.trim();
+        if (text.startsWith("#")) text = text.substring(1);
+        if (text.length() == 8) text = text.substring(0, 6);
+        if (text.length() != 6) return null;
+        try {
+            int value = Integer.parseInt(text, 16);
+            return new int[] {(value >> 16) & 255,
+                    (value >> 8) & 255, value & 255};
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     static final class Dryer {
         boolean known;                 // un objet dryer était présent
         boolean activeKnown;

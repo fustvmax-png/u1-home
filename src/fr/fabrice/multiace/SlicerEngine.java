@@ -49,6 +49,12 @@ final class SlicerEngine {
     private static final Object LOCK = new Object();
     private static NativeLibrary nativeLibrary;
     private static volatile boolean slicing;
+    // Préparation embed réutilisée entre plateaux du même modèle
+    // et des mêmes réglages : le moteur et le G-code ne changent pas.
+    private static String cachedEmbedKey = "";
+    private static Map<String, Object> cachedEmbedConfig;
+    private static int cachedFastObjectSupportChanges;
+    private static boolean cachedFastObjectSettingsSkipped;
 
     private SlicerEngine() {
     }
@@ -125,7 +131,7 @@ final class SlicerEngine {
             MultiColorLogic.Plan multiColorPlan) {
         Outcome outcome = new Outcome();
         StringBuilder diagnostic = new StringBuilder();
-        diagnostic.append("U1 Home 10.3 — diagnostic slicer\n");
+        diagnostic.append("U1 Home 12.5 — diagnostic slicer\n");
         diagnostic.append("Appareil : ").append(Build.MANUFACTURER)
                 .append(' ').append(Build.MODEL)
                 .append(" · Android ").append(Build.VERSION.RELEASE)
@@ -165,6 +171,9 @@ final class SlicerEngine {
             diagnostic.append(I18n.t("Fichier : ")).append(model.getName())
                     .append(" (").append(MakerWorldLogic.formatSize(
                             model.length())).append(")\n");
+            diagnostic.append("Tranchage rapide : ")
+                    .append(overrides != null && overrides.fast
+                            ? "oui" : "non").append('\n');
 
             File workDir = new File(context.getCacheDir(), "slicer");
             if (!workDir.exists()) {
@@ -190,28 +199,73 @@ final class SlicerEngine {
 
             File toLoad = model;
             Map<String, Object> embedConfig = null;
+            int fastObjectSupportChanges = 0;
+            boolean fastObjectSettingsSkipped = false;
             if (!isStl) {
                 if (progress != null) {
                     progress.onProgress(2, I18n.t("Preparation du profil U1"));
                 }
                 toLoad = new File(workDir, "modele-a-trancher.3mf");
-                SlicerLogic.EmbedResult embed = SlicerLogic.embedFile(
-                        model, toLoad,
-                        readAsset(context,
-                                "orca_profiles/printer/snapmaker_u1.json"),
-                        readAsset(context,
-                                "orca_profiles/process/standard_0.20mm.json"),
-                        readAsset(context,
-                                "orca_profiles/filament/pla.json"),
-                        overrides, extruderCount);
-                if (!embed.ok) {
-                    outcome.error = embed.error;
-                    outcome.diagnostic = diagnostic.toString();
-                    return outcome;
+                String embedKey = embedKey(model, overrides,
+                        extruderCount);
+                long prepStart = System.currentTimeMillis();
+                if (embedKey.equals(cachedEmbedKey)
+                        && cachedEmbedConfig != null
+                        && toLoad.isFile() && toLoad.length() > 0) {
+                    embedConfig = cachedEmbedConfig;
+                    fastObjectSupportChanges =
+                            cachedFastObjectSupportChanges;
+                    fastObjectSettingsSkipped =
+                            cachedFastObjectSettingsSkipped;
+                    diagnostic.append("Preparation : cache reutilise\n");
+                } else {
+                    SlicerLogic.EmbedResult embed =
+                            SlicerLogic.embedFile(
+                            model, toLoad,
+                            readAsset(context,
+                                    "orca_profiles/printer/snapmaker_u1.json"),
+                            readAsset(context,
+                                    "orca_profiles/process/standard_0.20mm.json"),
+                            readAsset(context,
+                                    "orca_profiles/filament/pla.json"),
+                            overrides, extruderCount);
+                    if (!embed.ok) {
+                        cachedEmbedKey = "";
+                        cachedEmbedConfig = null;
+                        cachedFastObjectSupportChanges = 0;
+                        cachedFastObjectSettingsSkipped = false;
+                        outcome.error = embed.error;
+                        outcome.diagnostic = diagnostic.toString();
+                        return outcome;
+                    }
+                    embedConfig = embed.config;
+                    fastObjectSupportChanges =
+                            embed.fastObjectSupportChanges;
+                    fastObjectSettingsSkipped =
+                            embed.fastObjectSettingsSkipped;
+                    cachedEmbedKey = embedKey;
+                    cachedEmbedConfig = embedConfig;
+                    cachedFastObjectSupportChanges =
+                            fastObjectSupportChanges;
+                    cachedFastObjectSettingsSkipped =
+                            fastObjectSettingsSkipped;
                 }
-                embedConfig = embed.config;
+                diagnostic.append("Preparation : ")
+                        .append(System.currentTimeMillis() - prepStart)
+                        .append(" ms\n");
                 diagnostic.append("Profil embarque : ")
                         .append(embedConfig.size()).append(" cles\n");
+                if (overrides != null && overrides.fast) {
+                    diagnostic.append(
+                            "Supports par objet convertis : ")
+                            .append(fastObjectSupportChanges)
+                            .append('\n');
+                    if (fastObjectSettingsSkipped) {
+                        diagnostic.append("Supports par objet : ")
+                                .append("model_settings trop gros, ")
+                                .append("original conserve\n");
+                    }
+                }
             } else {
                 // STL : copie dans le dossier de travail, le G-code
                 // sortira a cote (output.gcode).
@@ -276,6 +330,26 @@ final class SlicerEngine {
             SliceConfig config = buildConfig(context, summary,
                     filamentToHead, overrides, extruderCount, embedConfig,
                     isStl);
+            diagnostic.append("Reglages natifs : remplissage=")
+                    .append(Math.round(config.fillDensity * 100))
+                    .append("% ").append(config.fillPattern)
+                    .append(" supports=")
+                    .append(config.supportEnabled
+                            ? config.supportType : "non")
+                    .append(" repassage=").append(config.ironingType)
+                    .append('\n');
+            if (embedConfig != null) {
+                diagnostic.append("Profil rapide : resolution=")
+                        .append(stringValue(
+                                embedConfig.get("resolution")))
+                        .append(" murs=").append(stringValue(
+                                embedConfig.get("wall_generator")))
+                        .append(" fuzzy=").append(stringValue(
+                                embedConfig.get("fuzzy_skin")))
+                        .append(" repassage=").append(stringValue(
+                                embedConfig.get("ironing_type")))
+                        .append('\n');
+            }
             lib.progressListener = new NativeLibrary.ProgressListener() {
                 @Override public void onProgress(int percentage,
                         String stage) {
@@ -286,6 +360,7 @@ final class SlicerEngine {
                 }
             };
             SliceResult result;
+            long sliceStart = System.currentTimeMillis();
             try {
                 result = lib.slice(config);
             } finally {
@@ -299,6 +374,9 @@ final class SlicerEngine {
                 outcome.diagnostic = diagnostic.toString();
                 return outcome;
             }
+            diagnostic.append("Tranchage natif : ")
+                    .append(System.currentTimeMillis() - sliceStart)
+                    .append(" ms\n");
             outcome.cancelled = result.cancelled;
             diagnostic.append("Resultat natif : success=")
                     .append(result.success)
@@ -402,6 +480,18 @@ final class SlicerEngine {
     }
 
 
+    private static String embedKey(File model,
+            SlicerLogic.Overrides overrides, int extruderCount) {
+        return model.getAbsolutePath() + "|" + model.length() + "|"
+                + model.lastModified() + "|" + extruderCount + "|"
+                + (overrides == null ? "auteur"
+                        : overrides.layerHeight + "/"
+                                + overrides.infillPercent + "/"
+                                + overrides.wallLoops + "/"
+                                + overrides.supports + "/"
+                                + overrides.fast);
+    }
+
     private static long freeMemoryBytes(Context context) {
         try {
             android.app.ActivityManager am =
@@ -492,7 +582,42 @@ final class SlicerEngine {
                     ? overrides.infillPercent / 100f : 0.15f;
             config.supportEnabled = overrides != null
                     && overrides.supports == 1;
-            config.supportType = "tree(auto)";
+            config.supportType = overrides != null && overrides.fast
+                    ? "normal(auto)" : "tree(auto)";
+            config.fillPattern = overrides != null && overrides.fast
+                    ? "grid" : "gyroid";
+            config.ironingType = overrides != null && overrides.fast
+                    ? "no ironing" : "";
+        } else {
+            // Aligner aussi SliceConfig sur le profil embarque :
+            // ses valeurs par defaut Java (gyroid, supports non,
+            // densite 15 %) ne doivent pas ecraser le fichier
+            // auteur si le natif les applique par-dessus.
+            config.firstLayerHeight = floatFromEmbed(embed,
+                    "initial_layer_print_height", 0.2f);
+            config.fillDensity = overrides != null
+                    && overrides.infillPercent >= 0
+                    ? overrides.infillPercent / 100f
+                    : percentFromEmbed(embed,
+                            "sparse_infill_density", 0.15f);
+            config.fillPattern = stringFromEmbed(embed,
+                    "sparse_infill_pattern", "grid");
+            config.ironingType = stringFromEmbed(embed,
+                    "ironing_type", "no ironing");
+            config.supportEnabled = overrides != null
+                    && overrides.supports >= 0
+                    ? overrides.supports == 1
+                    : boolFromEmbed(embed, "enable_support", false);
+            config.supportType = stringFromEmbed(embed,
+                    "support_type", "normal(auto)");
+            config.supportAngle = floatFromEmbed(embed,
+                    "support_threshold_angle", 45f);
+            config.skirtDistance = floatFromEmbed(embed,
+                    "skirt_distance", 6f);
+            config.retractLength = floatFromEmbed(embed,
+                    "retraction_length", 0.8f);
+            config.retractSpeed = floatFromEmbed(embed,
+                    "retraction_speed", 45f);
         }
         config.perimeters = overrides != null && overrides.wallLoops > 0
                 ? overrides.wallLoops
@@ -562,6 +687,48 @@ final class SlicerEngine {
                     printer.get("change_filament_gcode"));
         }
         return config;
+    }
+
+
+    private static String stringFromEmbed(Map<String, Object> embed,
+            String key, String fallback) {
+        if (embed == null) {
+            return fallback;
+        }
+        Object value = embed.get(key);
+        if (value instanceof List && !((List<?>) value).isEmpty()) {
+            value = ((List<?>) value).get(0);
+        }
+        String text = stringValue(value).trim();
+        return text.isEmpty() || "null".equalsIgnoreCase(text)
+                ? fallback : text;
+    }
+
+    private static boolean boolFromEmbed(Map<String, Object> embed,
+            String key, boolean fallback) {
+        String text = stringFromEmbed(embed, key, "")
+                .toLowerCase(Locale.ROOT);
+        if ("1".equals(text) || "true".equals(text)
+                || "yes".equals(text)) {
+            return true;
+        }
+        if ("0".equals(text) || "false".equals(text)
+                || "no".equals(text)) {
+            return false;
+        }
+        return fallback;
+    }
+
+    private static float percentFromEmbed(Map<String, Object> embed,
+            String key, float fallback) {
+        String text = stringFromEmbed(embed, key, "")
+                .replace("%", "").trim();
+        try {
+            float value = Float.parseFloat(text);
+            return value > 1f ? value / 100f : value;
+        } catch (Exception ignored) {
+            return fallback;
+        }
     }
 
     private static String safeCoreVersion(NativeLibrary lib) {

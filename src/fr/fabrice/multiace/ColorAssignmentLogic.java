@@ -416,8 +416,8 @@ final class ColorAssignmentLogic {
     }
 
     /**
-     * Toutes les bobines des ACE (ACE 1 puis ACE 2, emplacements
-     * dans l'ordre), avec tête alimentée / tête cible pour la
+     * Toutes les bobines des ACE, rangees par couleur (neutres
+     * puis arc-en-ciel), avec tête alimentée / tête cible pour la
      * couleur en cours d'affectation sur chosenHead.
      */
     static List<AvailableSpool> availableSpools(
@@ -478,6 +478,14 @@ final class ColorAssignmentLogic {
                 choices.add(choice);
             }
         }
+        Collections.sort(choices,
+                new Comparator<AvailableSpool>() {
+                    @Override public int compare(
+                            AvailableSpool a, AvailableSpool b) {
+                        return AceStateParser.compareSlotsByColor(
+                                a.slot, b.slot);
+                    }
+                });
         return choices;
     }
 

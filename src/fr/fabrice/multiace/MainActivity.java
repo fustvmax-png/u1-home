@@ -1797,17 +1797,7 @@ public class MainActivity extends Activity {
             }
         }
         AceStateParser.mergeOrcaSpoolWeights(slots, orcaJson);
-        Collections.sort(slots, new Comparator<AceStateParser.Slot>() {
-            @Override public int compare(AceStateParser.Slot a,
-                                         AceStateParser.Slot b) {
-                int c = a.color.compareToIgnoreCase(b.color);
-                if (c != 0) return c;
-                c = a.material.compareToIgnoreCase(b.material);
-                if (c != 0) return c;
-                c = a.aceIndex - b.aceIndex;
-                return c != 0 ? c : a.slotIndex - b.slotIndex;
-            }
-        });
+        AceStateParser.sortSlotsByColor(slots);
         final AceStateParser.State shownState = state;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);

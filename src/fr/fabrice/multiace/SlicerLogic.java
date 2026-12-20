@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -87,6 +89,7 @@ final class SlicerLogic {
         int infillPercent = -1; // -1 = auteur
         int wallLoops = -1;     // -1 = auteur
         int supports = -1;      // -1 = auteur, 0 = non, 1 = oui
+        boolean fast;           // mode rapide choisi par l'utilisateur
     }
 
     static final class EmbedResult {
@@ -95,6 +98,8 @@ final class SlicerLogic {
         byte[] data;
         Map<String, Object> config = new LinkedHashMap<>();
         int extruderCount = 1;
+        int fastObjectSupportChanges = 0;
+        boolean fastObjectSettingsSkipped = false;
     }
 
     /** Cles de refroidissement/debit forcees aux valeurs sures U1. */
@@ -206,6 +211,159 @@ final class SlicerLogic {
                 ? t.getClass().getSimpleName() : t.getMessage();
     }
 
+
+    private static final int MAX_MODEL_SETTINGS_BYTES =
+            16 * 1024 * 1024;
+    private static final Pattern FAST_SUPPORT_METADATA =
+            Pattern.compile("(?i)(<metadata\\b[^>]*\\bkey\\s*=\\s*"
+                    + "([\"'])(support_type|support_style|"
+                    + "wall_generator|sparse_infill_pattern|"
+                    + "fuzzy_skin|ironing_type|adaptive_layer_height|"
+                    + "resolution|enable_arc_fitting|detect_thin_wall|"
+                    + "precise_outer_wall|detect_overhang_wall|"
+                    + "top_surface_pattern|bottom_surface_pattern|"
+                    + "gap_fill_target)\\2[^>]*"
+                    + "\\bvalue\\s*=\\s*([\"']))([^\"']*)(\\4)");
+    private static final Pattern FAST_SUPPORT_ATTRIBUTE =
+            Pattern.compile("(?i)(\\b(support_type|support_style|"
+                    + "wall_generator|sparse_infill_pattern|"
+                    + "fuzzy_skin|ironing_type|adaptive_layer_height|"
+                    + "resolution|enable_arc_fitting|detect_thin_wall|"
+                    + "precise_outer_wall|detect_overhang_wall|"
+                    + "top_surface_pattern|bottom_surface_pattern|"
+                    + "gap_fill_target)"
+                    + "\\s*=\\s*([\"']))([^\"']*)(\\3)");
+
+    private static final class FastModelSettings {
+        String text;
+        int changes;
+    }
+
+    /**
+     * Mode rapide, copie temporaire seulement : certains fichiers
+     * imposent des supports arbre/organiques par objet ou partie
+     * dans model_settings.config, ce qui contournait le reglage
+     * global et rendait le mode rapide sans effet. On ne touche
+     * ni a la geometrie, ni aux noms/extrudeurs/couleurs, ni au
+     * fichier source de la bibliotheque.
+     */
+    static FastModelSettings fastModelSettings(String text) {
+        FastModelSettings result = new FastModelSettings();
+        result.text = text;
+        if (text == null || text.isEmpty()) {
+            return result;
+        }
+        Matcher metadata = FAST_SUPPORT_METADATA.matcher(text);
+        StringBuffer out = new StringBuffer();
+        while (metadata.find()) {
+            String replacement = fastSupportValue(
+                    metadata.group(3), metadata.group(5));
+            if (replacement != null) {
+                result.changes++;
+                metadata.appendReplacement(out,
+                        Matcher.quoteReplacement(metadata.group(1)
+                                + replacement + metadata.group(6)));
+            } else {
+                metadata.appendReplacement(out,
+                        Matcher.quoteReplacement(metadata.group()));
+            }
+        }
+        metadata.appendTail(out);
+        String intermediate = out.toString();
+        Matcher attribute = FAST_SUPPORT_ATTRIBUTE.matcher(intermediate);
+        out = new StringBuffer();
+        while (attribute.find()) {
+            String replacement = fastSupportValue(
+                    attribute.group(2), attribute.group(4));
+            if (replacement != null) {
+                result.changes++;
+                attribute.appendReplacement(out,
+                        Matcher.quoteReplacement(attribute.group(1)
+                                + replacement + attribute.group(5)));
+            } else {
+                attribute.appendReplacement(out,
+                        Matcher.quoteReplacement(attribute.group()));
+            }
+        }
+        attribute.appendTail(out);
+        result.text = out.toString();
+        return result;
+    }
+
+    private static String fastSupportValue(String key, String value) {
+        String normalized = value == null ? ""
+                : value.trim().toLowerCase(Locale.ROOT);
+        String k = key == null ? "" : key.toLowerCase(Locale.ROOT);
+        if ("support_type".equals(k)
+                && normalized.startsWith("tree")) {
+            return "normal(auto)";
+        }
+        if ("support_style".equals(k)
+                && (normalized.startsWith("tree")
+                        || "organic".equals(normalized))) {
+            return "snug";
+        }
+        if ("wall_generator".equals(k)
+                && !"classic".equals(normalized)) {
+            return "classic";
+        }
+        if ("sparse_infill_pattern".equals(k)
+                && !("grid".equals(normalized)
+                        || "rectilinear".equals(normalized)
+                        || "line".equals(normalized)
+                        || "lightning".equals(normalized))) {
+            return "grid";
+        }
+        if ("fuzzy_skin".equals(k)
+                && !"none".equals(normalized)) {
+            return "none";
+        }
+        if ("ironing_type".equals(k)
+                && !"no ironing".equals(normalized)) {
+            return "no ironing";
+        }
+        if (("adaptive_layer_height".equals(k)
+                || "enable_arc_fitting".equals(k)
+                || "detect_thin_wall".equals(k)
+                || "precise_outer_wall".equals(k)
+                || "detect_overhang_wall".equals(k))
+                && !("0".equals(normalized)
+                        || "false".equals(normalized))) {
+            return "0";
+        }
+        if ("resolution".equals(k)) {
+            try {
+                if (Double.parseDouble(normalized) < 0.05) {
+                    return "0.05";
+                }
+            } catch (Exception ignored) {
+                return "0.05";
+            }
+            return null;
+        }
+        if (("top_surface_pattern".equals(k)
+                || "bottom_surface_pattern".equals(k))
+                && !("monotonicline".equals(normalized)
+                        || "monotonic".equals(normalized)
+                        || "rectilinear".equals(normalized))) {
+            return "monotonicline";
+        }
+        if ("gap_fill_target".equals(k)
+                && !"nowhere".equals(normalized)) {
+            return "nowhere";
+        }
+        return null;
+    }
+
+    static boolean fastInfillPattern(String pattern) {
+        String normalized = pattern == null ? ""
+                : pattern.trim().toLowerCase(Locale.ROOT);
+        return "grid".equals(normalized)
+                || "rectilinear".equals(normalized)
+                || "line".equals(normalized)
+                || "lightning".equals(normalized);
+    }
+
     private static EmbedResult embedInternal(StreamOpener opener,
             OutputStream outStream, String printerJson,
             String processJson, String filamentJson, Overrides overrides,
@@ -228,7 +386,7 @@ final class SlicerLogic {
             ZipInputStream zip = new ZipInputStream(opener.open());
             try {
                 ZipEntry entry;
-                byte[] buffer = new byte[64 * 1024];
+                byte[] buffer = new byte[256 * 1024];
                 while ((entry = zip.getNextEntry()) != null) {
                     if (entry.isDirectory()) {
                         continue;
@@ -370,7 +528,55 @@ final class SlicerLogic {
             }
 
             config.put("layer_gcode", "G92 E0");
-            config.put("enable_arc_fitting", "1");
+            if (overrides != null && overrides.fast) {
+                // Mode rapide explicite : mêmes couches, parois,
+                // remplissage et couleurs. On simplifie seulement
+                // les contours très fins, on évite le calcul des
+                // arcs et les supports arbre/organiques coûteux.
+                config.put("enable_arc_fitting", "0");
+                config.put("resolution", "0.05");
+                // Point fort general (retour 800088 triangles,
+                // preparation 1,1 s mais natif 340 s) : les
+                // reglages auteur couteux pour le moteur sont
+                // simplifies dans la copie temporaire seulement.
+                // Couches, parois, densite de remplissage,
+                // couleurs et geometrie restent inchanges.
+                config.put("wall_generator", "classic");
+                config.put("detect_thin_wall", "0");
+                config.put("gap_fill_target", "nowhere");
+                config.put("precise_outer_wall", "0");
+                config.put("detect_overhang_wall", "0");
+                config.put("fuzzy_skin", "none");
+                config.put("ironing_type", "no ironing");
+                config.put("adaptive_layer_height", "0");
+                if (!fastInfillPattern(String.valueOf(
+                        config.get("sparse_infill_pattern")))) {
+                    config.put("sparse_infill_pattern", "grid");
+                }
+                for (String surfaceKey : new String[] {
+                        "top_surface_pattern",
+                        "bottom_surface_pattern"}) {
+                    String surface = String.valueOf(
+                            config.get(surfaceKey))
+                            .trim().toLowerCase(Locale.ROOT);
+                    if (!("monotonicline".equals(surface)
+                            || "monotonic".equals(surface)
+                            || "rectilinear".equals(surface))) {
+                        config.put(surfaceKey, "monotonicline");
+                    }
+                }
+                Object enabled = config.get("enable_support");
+                if ("1".equals(String.valueOf(enabled).trim())
+                        || "true".equalsIgnoreCase(
+                                String.valueOf(enabled).trim())) {
+                    config.put("support_type", "normal(auto)");
+                    config.put("support_style", "snug");
+                    config.put("support_interface_pattern",
+                            "rectilinear");
+                }
+            } else {
+                config.put("enable_arc_fitting", "1");
+            }
             config.put("printer_settings_id",
                     "Snapmaker U1 (0.4 nozzle) - multiplate");
             config.put("print_compatible_printers",
@@ -399,12 +605,15 @@ final class SlicerLogic {
             // Deuxième passe : copie entrée par entrée en flux,
             // seule la config est remplacée.
             ZipOutputStream zout = new ZipOutputStream(outStream);
+            // Fichier temporaire relu aussitôt par le moteur :
+            // compression rapide, contenu strictement identique.
+            zout.setLevel(1);
             boolean written = false;
             java.util.Set<String> seen = new HashSet<>();
             ZipInputStream zin = new ZipInputStream(opener.open());
             try {
                 ZipEntry entry;
-                byte[] buffer = new byte[64 * 1024];
+                byte[] buffer = new byte[256 * 1024];
                 while ((entry = zin.getNextEntry()) != null) {
                     if (entry.isDirectory()
                             || seen.contains(entry.getName())) {
@@ -421,6 +630,41 @@ final class SlicerLogic {
                         zout.write(settingsJson.getBytes(
                                 StandardCharsets.UTF_8));
                         written = true;
+                    } else if (overrides != null && overrides.fast
+                            && norm.endsWith(
+                                    "metadata/model_settings.config")) {
+                        ByteArrayOutputStream captured =
+                                new ByteArrayOutputStream();
+                        boolean overflow = false;
+                        int read;
+                        while ((read = zin.read(buffer)) > 0) {
+                            if (!overflow) {
+                                if (captured.size() + read
+                                        > MAX_MODEL_SETTINGS_BYTES) {
+                                    overflow = true;
+                                    // Ne jamais tronquer/corrompre :
+                                    // recopier l'original en entier.
+                                    zout.write(captured.toByteArray());
+                                    captured = null;
+                                    zout.write(buffer, 0, read);
+                                } else {
+                                    captured.write(buffer, 0, read);
+                                }
+                            } else {
+                                zout.write(buffer, 0, read);
+                            }
+                        }
+                        if (overflow) {
+                            result.fastObjectSettingsSkipped = true;
+                        } else {
+                            FastModelSettings fast = fastModelSettings(
+                                    new String(captured.toByteArray(),
+                                            StandardCharsets.UTF_8));
+                            result.fastObjectSupportChanges +=
+                                    fast.changes;
+                            zout.write(fast.text.getBytes(
+                                    StandardCharsets.UTF_8));
+                        }
                     } else {
                         int read;
                         while ((read = zin.read(buffer)) > 0) {

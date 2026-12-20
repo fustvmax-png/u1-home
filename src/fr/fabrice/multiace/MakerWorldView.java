@@ -96,6 +96,16 @@ final class MakerWorldView extends ScrollView {
     private final LinearLayout libraryBox;
     private final TextView statusText;
     private final LinearLayout detailBox;
+    private LinearLayout step1Card;
+    private LinearLayout libraryCard;
+    private LinearLayout step2Card;
+    private LinearLayout step3Card;
+    private TextView flowStepsText;
+    private TextView flowActionText;
+    private Button changeModelButton;
+    private int flowStage = SlicerFlowLogic.STAGE_DOWNLOAD;
+    private String autoConvertPath = "";
+    private File pendingArrivedFile;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
 
@@ -216,9 +226,11 @@ final class MakerWorldView extends ScrollView {
                 + I18n.t("téléphone et imprime depuis l’application."));
         intro.setPadding(0, dp(4), 0, dp(6));
         content.addView(intro);
+        content.addView(flowBannerCard());
 
         // ---- Étape 1 : Récupérer
         LinearLayout step1 = card();
+        step1Card = step1;
         step1.addView(sectionTitle(I18n.t("1 · Récupérer le modèle")));
         sourceHelp = muted(I18n.t("Colle le lien du modèle MakerWorld, puis ")
                 + I18n.t("« Ouvrir MakerWorld » : tu te connectes toi-même sur la ")
@@ -270,6 +282,7 @@ final class MakerWorldView extends ScrollView {
 
         // ---- Bibliothèque
         LinearLayout library = card();
+        libraryCard = library;
         library.addView(sectionTitle(I18n.t("Bibliothèque de l’application")));
         libraryBox = new LinearLayout(context);
         libraryBox.setOrientation(LinearLayout.VERTICAL);
@@ -284,6 +297,131 @@ final class MakerWorldView extends ScrollView {
         statusText = muted("");
         statusText.setPadding(dp(2), dp(10), dp(2), 0);
         content.addView(statusText);
+        applyFlowStage(false);
+    }
+
+    /** Bandeau simple : une étape à la fois, sans fenêtre à fermer. */
+    private LinearLayout flowBannerCard() {
+        LinearLayout banner = card();
+        flowStepsText = new TextView(getContext());
+        flowStepsText.setTextColor(COLOR_TEXT);
+        flowStepsText.setTextSize(15);
+        flowStepsText.setTypeface(Typeface.DEFAULT_BOLD);
+        banner.addView(flowStepsText);
+        flowActionText = muted("");
+        flowActionText.setPadding(0, dp(5), 0, 0);
+        banner.addView(flowActionText);
+        changeModelButton = secondaryButton(
+                I18n.t("Changer de modèle"));
+        changeModelButton.setOnClickListener(new OnClickListener() {
+            @Override public void onClick(View v) {
+                if (busy || SlicerEngine.isSlicing()) return;
+                autoConvertPath = "";
+                flowStage = SlicerFlowLogic.STAGE_DOWNLOAD;
+                applyFlowStage(true);
+                setStatus("");
+            }
+        });
+        banner.addView(changeModelButton, topMargin(matchWrap(), 8));
+        return banner;
+    }
+
+    private void applyFlowStage(boolean scrollTop) {
+        if (step1Card != null) {
+            step1Card.setVisibility(flowStage
+                    == SlicerFlowLogic.STAGE_DOWNLOAD
+                    ? View.VISIBLE : View.GONE);
+        }
+        if (libraryCard != null) {
+            libraryCard.setVisibility(flowStage
+                    == SlicerFlowLogic.STAGE_DOWNLOAD
+                    ? View.VISIBLE : View.GONE);
+        }
+        if (detailBox != null) {
+            detailBox.setVisibility(flowStage
+                    == SlicerFlowLogic.STAGE_DOWNLOAD
+                    ? View.GONE : View.VISIBLE);
+        }
+        if (step2Card != null) {
+            step2Card.setVisibility(flowStage
+                    == SlicerFlowLogic.STAGE_CONVERT
+                    ? View.VISIBLE : View.GONE);
+        }
+        if (step3Card != null) {
+            step3Card.setVisibility(flowStage
+                    == SlicerFlowLogic.STAGE_SLICE
+                    ? View.VISIBLE : View.GONE);
+        }
+        if (flowStepsText != null) {
+            flowStepsText.setText(flowStage
+                    == SlicerFlowLogic.STAGE_DOWNLOAD
+                    ? I18n.t("● 1 Télécharger   ○ 2 Convertir   ○ 3 Trancher")
+                    : flowStage == SlicerFlowLogic.STAGE_CONVERT
+                    ? I18n.t("✓ 1 Télécharger   ● 2 Convertir   ○ 3 Trancher")
+                    : I18n.t("✓ 1 Télécharger   ✓ 2 Convertir   ● 3 Trancher"));
+        }
+        if (flowActionText != null) {
+            flowActionText.setText(flowStage
+                    == SlicerFlowLogic.STAGE_DOWNLOAD
+                    ? I18n.t("Télécharge ou importe un modèle : la conversion partira toute seule.")
+                    : flowStage == SlicerFlowLogic.STAGE_CONVERT
+                    ? I18n.t("Conversion automatique pour la U1, puis passage direct au trancheur.")
+                    : I18n.t("Choisis le plateau, les couleurs et les bobines, puis touche Trancher ici."));
+        }
+        if (changeModelButton != null) {
+            changeModelButton.setVisibility(flowStage
+                    == SlicerFlowLogic.STAGE_DOWNLOAD
+                    ? View.GONE : View.VISIBLE);
+            changeModelButton.setEnabled(!busy
+                    && !SlicerEngine.isSlicing());
+        }
+        if (scrollTop) {
+            post(new Runnable() {
+                @Override public void run() { smoothScrollTo(0, 0); }
+            });
+        }
+    }
+
+    private void setFlowStage(int stage, boolean scrollTop) {
+        flowStage = stage;
+        applyFlowStage(scrollTop);
+    }
+
+    /**
+     * Enchaînement automatique après lecture complète : convertir
+     * un .3mf source, sinon montrer directement le trancheur ou
+     * l'envoi. Jamais de tranchage/impression sans le toucher de
+     * l'utilisateur, pour garder plateau/couleurs/bobines à lui.
+     */
+    private void advanceFlowAfterRead(boolean hasError) {
+        if (selected == null) return;
+        int action = SlicerFlowLogic.nextAction(selected.getName(),
+                detailedReady,
+                selectedSummary != null && selectedSummary.ok,
+                hasError);
+        if (action == SlicerFlowLogic.ACTION_AUTO_CONVERT) {
+            String path = selected.getAbsolutePath();
+            setFlowStage(SlicerFlowLogic.STAGE_CONVERT, true);
+            if (!path.equals(autoConvertPath)) {
+                autoConvertPath = path;
+                setStatus(I18n.t("Modèle reçu. Conversion automatique pour la U1…"));
+                convertSelected();
+            }
+            return;
+        }
+        if (action == SlicerFlowLogic.ACTION_SHOW_SLICER
+                || action == SlicerFlowLogic.ACTION_SHOW_SEND) {
+            autoConvertPath = "";
+            setFlowStage(SlicerFlowLogic.STAGE_SLICE, true);
+            if (action == SlicerFlowLogic.ACTION_SHOW_SLICER) {
+                setStatus(I18n.t("Prêt à trancher : choisis le plateau, les couleurs et les bobines."));
+            }
+            return;
+        }
+        if (action == SlicerFlowLogic.ACTION_SHOW_ERROR) {
+            autoConvertPath = "";
+            setFlowStage(SlicerFlowLogic.STAGE_CONVERT, true);
+        }
     }
 
     void setListener(Listener listener) {
@@ -326,15 +464,23 @@ final class MakerWorldView extends ScrollView {
 
     void start() {
         PrintOptions.refresh(getContext(), printOptionsHolder);
+        if (selected == null) {
+            flowStage = SlicerFlowLogic.STAGE_DOWNLOAD;
+        }
         refreshLibrary(null);
+        applyFlowStage(false);
         refreshSpoolSourcesAsync(false);
     }
 
     /** Après import/partage/téléchargement : sélectionner le fichier. */
     void onFileArrived(File file) {
+        // La fenêtre MakerWorld est déjà fermée par MainActivity :
+        // on enchaîne directement lecture -> conversion -> trancheur.
+        autoConvertPath = "";
+        setFlowStage(SlicerFlowLogic.STAGE_CONVERT, true);
+        setStatus(I18n.t("Modèle reçu : ") + file.getName()
+                + I18n.t(". Lecture puis conversion automatique…"));
         refreshLibrary(file);
-        setStatus(I18n.t("Fichier reçu : ") + file.getName()
-                + I18n.t(". Vérifie le résumé, puis convertis."));
     }
 
     // ---------------------------------------------------------- Étape 1
@@ -423,6 +569,7 @@ final class MakerWorldView extends ScrollView {
         if (select != null && select.isFile()) {
             selectFile(select);
         } else if (selected != null && !selected.isFile()) {
+            flowStage = SlicerFlowLogic.STAGE_DOWNLOAD;
             selected = null;
             selectedSummary = null;
             selectedGcode = null;
@@ -447,6 +594,7 @@ final class MakerWorldView extends ScrollView {
                                         selected = null;
                                         selectedSummary = null;
                                         selectedGcode = null;
+                                        flowStage = SlicerFlowLogic.STAGE_DOWNLOAD;
                                         renderDetail();
                                     }
                                     refreshLibrary(null);
@@ -462,9 +610,15 @@ final class MakerWorldView extends ScrollView {
 
     private void selectFile(final File file) {
         if (busy) {
+            // Dernier modèle reçu pendant lecture/conversion :
+            // il sera pris dès que le travail en cours finit.
+            pendingArrivedFile = file;
+            setStatus(I18n.t("Modèle reçu : ") + file.getName()
+                    + I18n.t(". Lecture puis conversion automatique…"));
             return;
         }
         selected = file;
+        setFlowStage(SlicerFlowLogic.STAGE_CONVERT, false);
         selectedSummary = null;
         selectedGcode = null;
         selectedPreview = null;
@@ -515,6 +669,7 @@ final class MakerWorldView extends ScrollView {
                 refreshLibrary(null);
                 renderDetail();
                 setStatus("");
+                advanceFlowAfterRead(false);
                 return;
             }
         }
@@ -721,6 +876,15 @@ final class MakerWorldView extends ScrollView {
                         pendingPlannedTransfer = null;
                         setStatus(resultError == null ? "" : resultError);
                         renderDetail();
+                        advanceFlowAfterRead(resultError != null);
+                        File pending = pendingArrivedFile;
+                        pendingArrivedFile = null;
+                        if (pending != null && pending.isFile()
+                                && !pending.getAbsolutePath().equals(
+                                        file.getAbsolutePath())) {
+                            autoConvertPath = "";
+                            refreshLibrary(pending);
+                        }
                     }
                 });
             }
@@ -755,7 +919,10 @@ final class MakerWorldView extends ScrollView {
 
     private void renderDetail() {
         detailBox.removeAllViews();
+        step2Card = null;
+        step3Card = null;
         if (selected == null) {
+            applyFlowStage(false);
             return;
         }
         String name = selected.getName().toLowerCase(Locale.ROOT);
@@ -764,10 +931,13 @@ final class MakerWorldView extends ScrollView {
         } else {
             renderModelDetail();
         }
+        applyFlowStage(false);
     }
 
     private void renderModelDetail() {
         LinearLayout step2 = card();
+        step2Card = step2;
+        step3Card = null;
         step2.addView(sectionTitle(I18n.t("2 · Convertir pour la U1")));
         TextView fileName = new TextView(getContext());
         fileName.setText(selected.getName());
@@ -812,6 +982,7 @@ final class MakerWorldView extends ScrollView {
         detailBox.addView(step2);
 
         LinearLayout step3 = card();
+        step3Card = step3;
         step3.addView(sectionTitle(I18n.t("3 · Trancher et imprimer")));
         if (!detailedReady && !selected.getName()
                 .toLowerCase(Locale.ROOT).endsWith(".stl")) {
@@ -831,8 +1002,7 @@ final class MakerWorldView extends ScrollView {
                         + I18n.t("moteur Snapmaker Orca embarqué. Les réglages ")
                         + I18n.t("ci-dessous partent du profil de l’auteur : ")
                         + I18n.t("touche pour changer.")
-                : I18n.t("Convertis d’abord le fichier (étape 2), puis tranche ")
-                        + I18n.t("le fichier « -U1.3mf » ici même.")));
+                : I18n.t("La conversion automatique se termine, puis le trancheur s’ouvre ici.")));
         if (selectedSummary.plates.size() > 1) {
             step3.addView(plateSelectorBlock());
         }
@@ -902,6 +1072,17 @@ final class MakerWorldView extends ScrollView {
             }
         });
         step3.addView(importGcode, topMargin(matchWrap(), 8));
+        if (alreadyConverted) {
+            Button reconvert = secondaryButton(
+                    I18n.t("Reconvertir pour la U1"));
+            reconvert.setOnClickListener(new OnClickListener() {
+                @Override public void onClick(View v) {
+                    setFlowStage(SlicerFlowLogic.STAGE_CONVERT, true);
+                    convertSelected();
+                }
+            });
+            step3.addView(reconvert, topMargin(matchWrap(), 8));
+        }
         if (!lastSliceDiagnostic.isEmpty()) {
             Button diagnostic = secondaryButton(
                     I18n.t("Copier le diagnostic du dernier tranchage"));
@@ -998,6 +1179,19 @@ final class MakerWorldView extends ScrollView {
         supportsParams.leftMargin = dp(8);
         row2.addView(supports, supportsParams);
         box.addView(row2);
+        final Button fast = smallButton(fastLabel());
+        fast.setOnClickListener(new OnClickListener() {
+            @Override public void onClick(View v) {
+                sliceOverrides.fast = !sliceOverrides.fast;
+                fast.setText(fastLabel());
+            }
+        });
+        LinearLayout row3 = new LinearLayout(getContext());
+        row3.setOrientation(LinearLayout.HORIZONTAL);
+        row3.setPadding(0, dp(8), 0, 0);
+        row3.addView(fast, new LinearLayout.LayoutParams(
+                0, LayoutParams.WRAP_CONTENT, 1f));
+        box.addView(row3);
         return box;
     }
 
@@ -1018,6 +1212,12 @@ final class MakerWorldView extends ScrollView {
         return sliceOverrides.wallLoops > 0
                 ? I18n.t("Parois ") + sliceOverrides.wallLoops
                 : I18n.t("Parois : auteur");
+    }
+
+    private String fastLabel() {
+        return sliceOverrides.fast
+                ? I18n.t("Tranchage rapide : oui")
+                : I18n.t("Tranchage rapide : non");
     }
 
     private String supportsLabel() {
@@ -1043,6 +1243,13 @@ final class MakerWorldView extends ScrollView {
         summary.infill = "15%";
         summary.supports = "non";
         return summary;
+    }
+
+    private String elapsedLabel(long startedAt) {
+        long seconds = Math.max(0,
+                (System.currentTimeMillis() - startedAt) / 1000);
+        return String.format(Locale.ROOT, "%d:%02d",
+                seconds / 60, seconds % 60);
     }
 
     /** Tranchage embarqué, en arrière-plan, avec progression. */
@@ -1078,6 +1285,7 @@ final class MakerWorldView extends ScrollView {
                 ? ColorAssignmentLogic.identityMapping(1)
                 : filamentToHead == null ? null : filamentToHead.clone();
         final SlicerLogic.Overrides overrides = sliceOverrides;
+        final long sliceStartedAt = System.currentTimeMillis();
         final int plateChoice = selectedPlate;
         final int plateTotal = summary == null ? 1
                 : Math.max(1, summary.plates.size());
@@ -1112,6 +1320,7 @@ final class MakerWorldView extends ScrollView {
         if (sliceCancelButton != null) {
             sliceCancelButton.setVisibility(View.VISIBLE);
         }
+        setFlowStage(SlicerFlowLogic.STAGE_SLICE, false);
         setStatus(I18n.t("Tranchage dans l’application… laisse l’application ")
                 + I18n.t("ouverte, ça peut prendre un moment selon le modèle."));
         network.execute(new Runnable() {
@@ -1255,7 +1464,10 @@ final class MakerWorldView extends ScrollView {
                                                                                 + (plateIndex + 1)
                                                                                 + " · "
                                                                         : "")
-                                                                + stage);
+                                                                + stage
+                                                                + " · "
+                                                                + elapsedLabel(
+                                                                        sliceStartedAt));
                                             }
                                         }
                                     });
@@ -1348,6 +1560,8 @@ final class MakerWorldView extends ScrollView {
                             message.append(I18n.t(". Vérifie, puis envoie à ")
                                     + I18n.t("l’imprimante ci-dessous."));
                             setStatus(message.toString());
+                            setFlowStage(
+                                    SlicerFlowLogic.STAGE_SLICE, true);
                             pendingPlannedTransfer =
                                     firstPlatePlanned[0] != null
                                             ? firstPlatePlanned[0]
@@ -3452,7 +3666,8 @@ final class MakerWorldView extends ScrollView {
             return;
         }
         busy = true;
-        setStatus(I18n.t("Conversion pour la U1…"));
+        setFlowStage(SlicerFlowLogic.STAGE_CONVERT, true);
+        setStatus(I18n.t("Conversion automatique pour la U1…"));
         final File source = selected;
         final boolean preserveAll = perPlateMode(selectedSummary);
         final int[] mapping = preserveAll || filamentToHead == null
@@ -3480,18 +3695,28 @@ final class MakerWorldView extends ScrollView {
                 mainHandler.post(new Runnable() {
                     @Override public void run() {
                         busy = false;
-                        if (converted != null) {
+                        File pending = pendingArrivedFile;
+                        pendingArrivedFile = null;
+                        if (pending != null && pending.isFile()) {
+                            autoConvertPath = "";
+                            refreshLibrary(pending);
+                        } else if (converted != null) {
                             pendingPlannedTransfer = preserveAll
                                     ? (plannedModelSpools == null ? null
                                             : plannedModelSpools.clone())
                                     : ColorAssignmentLogic.plannedBySlot(
                                             plannedModelSpools, mapping);
-                            setStatus("Converti : " + converted.getName()
-                                    + I18n.t(". Étape 3 : tranche-le avec le slicer U1."));
+                            setStatus(I18n.t("Converti : ")
+                                    + converted.getName()
+                                    + I18n.t(". Passage au trancheur…"));
                             refreshLibrary(converted);
                         } else {
+                            autoConvertPath = "";
+                            setFlowStage(
+                                    SlicerFlowLogic.STAGE_CONVERT, true);
                             setStatus(resultError == null
                                     ? I18n.t("Conversion impossible.") : resultError);
+                            renderDetail();
                         }
                     }
                 });
@@ -3596,7 +3821,9 @@ final class MakerWorldView extends ScrollView {
     // ------------------------------------------------------------ G-code
 
     private void renderGcodeDetail() {
+        step2Card = null;
         LinearLayout step3 = card();
+        step3Card = step3;
         step3.addView(sectionTitle(I18n.t("3 · Trancher et imprimer")));
         if (!detailedReady && !selected.getName()
                 .toLowerCase(Locale.ROOT).endsWith(".stl")) {

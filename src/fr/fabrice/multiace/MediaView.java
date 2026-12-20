@@ -44,9 +44,8 @@ final class MediaView extends ScrollView {
     private static final int COLOR_CARD_BORDER = Color.rgb(38, 42, 52);
     private static final int COLOR_TEXT = Color.rgb(242, 243, 245);
     private static final int COLOR_MUTED = Color.rgb(160, 166, 178);
-    private static final int COLOR_BLUE = Color.rgb(47, 123, 255);
-    private static final int COLOR_ORANGE = Color.rgb(255, 138, 61);
-    private static final int COLOR_GREEN = Color.rgb(46, 204, 113);
+    private static final int COLOR_EMERALD = Color.rgb(16, 185, 129); // vert emeraude
+    private static final int COLOR_GREEN = Color.rgb(16, 185, 129);
     private static final int COLOR_RED = Color.rgb(220, 38, 38);
 
     private final LinearLayout content;
@@ -454,10 +453,10 @@ final class MediaView extends ScrollView {
         Button button = new Button(getContext());
         button.setText(text);
         button.setAllCaps(false);
-        button.setTextColor(Color.WHITE);
+        button.setTextColor(Color.rgb(4, 32, 22));
         button.setTypeface(Typeface.DEFAULT_BOLD);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(COLOR_BLUE);
+        bg.setColor(COLOR_EMERALD);
         bg.setCornerRadius(dp(12));
         button.setBackground(bg);
         button.setPadding(dp(16), dp(12), dp(16), dp(12));
@@ -470,7 +469,7 @@ final class MediaView extends ScrollView {
         button.setAllCaps(false);
         button.setTextColor(COLOR_TEXT);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.rgb(31, 41, 55));
+        bg.setColor(Color.rgb(18, 38, 31));
         bg.setCornerRadius(dp(12));
         button.setBackground(bg);
         button.setPadding(dp(16), dp(10), dp(16), dp(10));

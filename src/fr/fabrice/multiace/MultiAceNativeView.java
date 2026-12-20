@@ -3,16 +3,22 @@ package fr.fabrice.multiace;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.text.InputType;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.SeekBar;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -23,13 +29,15 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
 import java.net.URL;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Vue native MultiACE (remplace la page web dans l'onglet MultiACE) :
  * photo de l'ACE Pro par unité, bobines surimprimées aux vraies
- * couleurs, bobine en action éclairée en orange, touches
+ * couleurs, bobine en action éclairée en emeraude, touches
  * Charger/Décharger visibles sous chaque bobine, toucher une
  * bobine = couleur/matériau/charger/décharger, touche Séchage
  * par ACE, têtes T1-T4 et leur source. Confirmations explicites.
@@ -59,6 +67,7 @@ final class MultiAceNativeView extends LinearLayout {
 
     interface Listener {
         void onOpenWebPage();
+        void onOpenMySpools();
         /** État brut lu par l'onglet : partagé avec l'Accueil (cache). */
         void onStateJson(String json);
     }
@@ -68,12 +77,17 @@ final class MultiAceNativeView extends LinearLayout {
     private static final int COLOR_BORDER = Color.rgb(38, 42, 52);
     private static final int COLOR_TEXT = Color.rgb(242, 243, 245);
     private static final int COLOR_MUTED = Color.rgb(160, 166, 178);
-    private static final int COLOR_BLUE = Color.rgb(47, 123, 255);
-    private static final int COLOR_GREEN = Color.rgb(46, 204, 113);
-    private static final int COLOR_ORANGE = Color.rgb(255, 138, 61);
+    private static final int COLOR_EMERALD = Color.rgb(16, 185, 129); // vert emeraude
+    private static final int COLOR_GREEN = Color.rgb(16, 185, 129);
+    private static final int COLOR_EMERALD_DARK = Color.rgb(6, 95, 70);
     private static final int COLOR_RED = Color.rgb(220, 38, 38);
 
     private static final long POLL_PERIOD_MS = 3000;
+    /** Hauteur image tete : identique Accueil et MultiACE (v10.6). */
+    private static final int TOOLHEAD_IMAGE_DP = 124;
+    private static Bitmap toolheadBase;
+    private static final Map<Integer, Bitmap> TOOLHEAD_CACHE =
+            new HashMap<Integer, Bitmap>();
     /** Un chargement ACE chauffe et alimente : réponse longue possible. */
     private static final int COMMAND_READ_TIMEOUT_MS = 300000;
 
@@ -94,6 +108,7 @@ final class MultiAceNativeView extends LinearLayout {
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private AceStateParser.State lastState;
+    private volatile String lastStateJson;
     /** Impression en cours + tête active (badge « En action »). */
     private boolean printActive;
     private int activeHead = -1;
@@ -156,7 +171,7 @@ final class MultiAceNativeView extends LinearLayout {
         bannerText.setTextColor(Color.WHITE);
         bannerText.setTextSize(13);
         bannerText.setTypeface(Typeface.DEFAULT_BOLD);
-        bannerText.setBackground(rounded(Color.rgb(120, 72, 20), 12));
+        bannerText.setBackground(rounded(Color.rgb(6, 78, 59), 12));
         bannerText.setPadding(dp(12), dp(9), dp(12), dp(9));
         bannerText.setVisibility(GONE);
         LayoutParams bannerParams = new LayoutParams(
@@ -168,6 +183,24 @@ final class MultiAceNativeView extends LinearLayout {
         content.setOrientation(VERTICAL);
         addView(content, new LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        Button spoolsButton = new Button(context);
+        spoolsButton.setText(I18n.t("Mes bobines"));
+        spoolsButton.setAllCaps(false);
+        spoolsButton.setTextColor(Color.WHITE);
+        spoolsButton.setTextSize(15);
+        spoolsButton.setTypeface(Typeface.DEFAULT_BOLD);
+        spoolsButton.setBackground(rounded(COLOR_EMERALD_DARK, 12));
+        spoolsButton.setPadding(dp(16), dp(13), dp(16), dp(13));
+        spoolsButton.setOnClickListener(new OnClickListener() {
+            @Override public void onClick(View v) {
+                if (listener != null) listener.onOpenMySpools();
+            }
+        });
+        LayoutParams spoolsParams = new LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        spoolsParams.topMargin = dp(16);
+        addView(spoolsButton, spoolsParams);
 
         webButton = new Button(context);
         webButton.setText("Page web MultiACE");
@@ -298,6 +331,7 @@ final class MultiAceNativeView extends LinearLayout {
                 int activityHead = -1;
                 try {
                     String json = httpGetText(freshStateUrl(url));
+                    lastStateJson = json;
                     parsed = AceStateParser.parse(json);
                     if (parsed.hasData() && listener != null) {
                         listener.onStateJson(json);
@@ -780,9 +814,9 @@ final class MultiAceNativeView extends LinearLayout {
             bg.setCornerRadius(dp(10));
             bg.setColor(!action.enabled ? 0xFF232B3A
                     : action.kind == AcePhotoLogic.PANEL_UNLOAD
-                            ? 0xFFB85C00
+                            ? 0xFF065F46
                     : action.kind == AcePhotoLogic.PANEL_LOAD
-                            ? 0xFF1E5AA8 : 0xFF2C3A52);
+                            ? 0xFF10B981 : 0xFF2C3A52);
             button.setBackground(bg);
             LayoutParams params = new LayoutParams(
                     LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -935,55 +969,178 @@ final class MultiAceNativeView extends LinearLayout {
     }
 
     private void onColorTap(final AceStateParser.Slot slot) {
-        final CharSequence[] labels =
-                new CharSequence[AcePhotoLogic.COLOR_CHOICES.length + 1];
-        for (int i = 0; i < AcePhotoLogic.COLOR_CHOICES.length; i++) {
-            labels[i] = "● " + I18n.t(AcePhotoLogic.COLOR_CHOICES[i][0])
-                    + "  " + AcePhotoLogic.COLOR_CHOICES[i][1];
+        // Changer couleur ouvre d'abord le stock Mes bobines tspool.
+        final String url = serverUrl;
+        if (url == null || url.isEmpty()) { showColorMenu(slot, lastStateJson, null); return; }
+        toast(I18n.t("Mes bobines : lecture du stock…"));
+        new Thread(new Runnable() { @Override public void run() {
+            String json = lastStateJson; String orca = null;
+            try { json = httpGetText(freshStateUrl(url)); lastStateJson = json; } catch (Exception ignored) {}
+            try { orca = httpGetText(ServerConfig.originOf(url) + "/multiace/api/orca/spools"); } catch (Exception ignored) {}
+            final String shownJson = json; final String shownOrca = orca;
+            handler.post(new Runnable() { @Override public void run() { showColorMenu(slot, shownJson, shownOrca); } });
+        }}, "multiace-color-stock").start();
+    }
+
+    private TextView colorSection(LinearLayout box, String text) {
+        TextView title = new TextView(getContext());
+        title.setText(text); title.setTextColor(COLOR_EMERALD); title.setTextSize(15);
+        title.setTypeface(Typeface.DEFAULT_BOLD); title.setPadding(0, dp(14), 0, dp(6));
+        box.addView(title); return title;
+    }
+
+    private void showColorMenu(final AceStateParser.Slot slot, String json, String orca) {
+        LinearLayout box = new LinearLayout(getContext());
+        box.setOrientation(VERTICAL); box.setPadding(dp(18), dp(8), dp(18), dp(14));
+        final AlertDialog[] holder = new AlertDialog[1];
+        colorSection(box, I18n.t("Mes bobines"));
+        java.util.List<AceStateParser.Slot> stock = AceStateParser.extractTspools(json);
+        AceStateParser.mergeOrcaSpoolWeights(stock, orca);
+        if (stock.isEmpty() && lastState != null) {
+            for (AceStateParser.AceUnit ace : lastState.aces)
+                for (AceStateParser.Slot item : ace.slots) if (!item.isEmpty()) stock.add(item);
         }
-        labels[labels.length - 1] = I18n.t("Couleur personnalisée (#RRGGBB)…");
-        showDialog(new AlertDialog.Builder(getContext())
-                .setTitle(I18n.t("Couleur de la bobine"))
-                .setItems(labels, new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialog,
-                                                  int which) {
-                        if (which < AcePhotoLogic.COLOR_CHOICES.length) {
-                            executeSlotOverride(slot,
-                                    AcePhotoLogic.COLOR_CHOICES[which][1],
-                                    slot.material, I18n.t("Couleur"));
-                        } else {
-                            onCustomColorTap(slot);
-                        }
-                    }
-                })
-                .setNegativeButton(I18n.t("Annuler"), null));
+        if (stock.isEmpty()) {
+            TextView empty = new TextView(getContext());
+            empty.setText(I18n.t("Aucune bobine lue dans le stock."));
+            empty.setTextColor(COLOR_MUTED); box.addView(empty);
+        }
+        LinearLayout stockGrid = null; int stockColumn = 0;
+        for (final AceStateParser.Slot item : stock) {
+            if (item.color.isEmpty()) continue;
+            if (stockColumn % 3 == 0) { stockGrid = new LinearLayout(getContext()); stockGrid.setOrientation(HORIZONTAL); box.addView(stockGrid); }
+            stockColumn++;
+            LinearLayout card = new LinearLayout(getContext());
+            card.setOrientation(VERTICAL); card.setGravity(Gravity.CENTER);
+            card.setPadding(dp(6), dp(10), dp(6), dp(10)); card.setClickable(true);
+            card.setBackground(rounded(Color.rgb(18,38,31), 14));
+            TextView small = new TextView(getContext());
+            small.setText(AcePhotoLogic.spoolName(item.brand, item.subtype, item.material));
+            small.setTextColor(COLOR_TEXT); small.setTextSize(12); small.setGravity(Gravity.CENTER);
+            small.setTypeface(Typeface.DEFAULT_BOLD); small.setMaxLines(2);
+            small.setPadding(0, 0, 0, dp(7)); card.addView(small);
+            View swatch = new View(getContext());
+            GradientDrawable sw = new GradientDrawable(); sw.setShape(GradientDrawable.OVAL);
+            int parsed = parseColor(item.color);
+            sw.setColor(parsed != 0 ? parsed : Color.rgb(90,96,108));
+            sw.setStroke(dp(2), Color.rgb(190,196,208)); swatch.setBackground(sw);
+            card.addView(swatch, new LayoutParams(dp(58), dp(58)));
+            String quantity = AcePhotoLogic.quantityDetail(item.remainingPercent, item.remainingGrams);
+            TextView weight = new TextView(getContext());
+            weight.setText(quantity.isEmpty() ? "—" : quantity);
+            weight.setTextColor(COLOR_TEXT); weight.setTextSize(14); weight.setSingleLine(true);
+            weight.setTypeface(Typeface.DEFAULT_BOLD); weight.setGravity(Gravity.CENTER);
+            weight.setPadding(0, dp(7), 0, 0); card.addView(weight);
+            card.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
+                if (holder[0] != null) holder[0].dismiss();
+                executeSlotOverride(slot, item.color,
+                        item.material.isEmpty() ? slot.material : item.material,
+                        item.brand, item.subtype, I18n.t("Couleur"));
+            }});
+            LayoutParams cp = new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+            cp.setMargins(dp(3), dp(6), dp(3), 0); stockGrid.addView(card, cp);
+        }
+        while (stockGrid != null && stockColumn % 3 != 0) {
+            View spacer = new View(getContext());
+            LayoutParams sp = new LayoutParams(0, 1, 1f); sp.setMargins(dp(3), dp(6), dp(3), 0);
+            stockGrid.addView(spacer, sp); stockColumn++;
+        }
+        colorSection(box, I18n.t("Couleurs bobines nouvelles"));
+        LinearLayout grid = null;
+        for (int i = 0; i < AcePhotoLogic.COLOR_CHOICES.length; i++) {
+            if (i % 3 == 0) { grid = new LinearLayout(getContext()); grid.setOrientation(HORIZONTAL); box.addView(grid); }
+            final String[] choice = AcePhotoLogic.COLOR_CHOICES[i];
+            Button swatch = new Button(getContext());
+            swatch.setText("●\n" + I18n.t(choice[0]));
+            swatch.setAllCaps(false); swatch.setTextSize(11);
+            int parsed = parseColor(choice[1]);
+            swatch.setTextColor(Color.red(parsed) + Color.green(parsed) + Color.blue(parsed) > 430 ? Color.BLACK : Color.WHITE);
+            GradientDrawable bg = new GradientDrawable(); bg.setColor(parsed); bg.setCornerRadius(dp(12));
+            bg.setStroke(dp(1), Color.rgb(120,126,138)); swatch.setBackground(bg);
+            swatch.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
+                if (holder[0] != null) holder[0].dismiss();
+                executeSlotOverride(slot, choice[1], slot.material, I18n.t("Couleur"));
+            }});
+            LayoutParams gp = new LayoutParams(0, dp(58), 1f);
+            gp.setMargins(dp(3), dp(3), dp(3), dp(3)); grid.addView(swatch, gp);
+        }
+        colorSection(box, I18n.t("Couleur personnalisée"));
+        Button custom = new Button(getContext());
+        custom.setText(I18n.t("Sélecteur / code couleur…")); custom.setAllCaps(false);
+        custom.setTextColor(Color.WHITE); custom.setBackground(rounded(COLOR_EMERALD_DARK, 12));
+        custom.setPadding(dp(14), dp(12), dp(14), dp(12));
+        custom.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
+            if (holder[0] != null) holder[0].dismiss(); onCustomColorTap(slot);
+        }});
+        box.addView(custom);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(getContext());
+        scroll.addView(box);
+        holder[0] = new AlertDialog.Builder(getContext())
+                .setTitle(I18n.t("Couleur de la bobine")).setView(scroll)
+                .setNegativeButton(I18n.t("Annuler"), null).create();
+        showDialog(holder[0]);
     }
 
     private void onCustomColorTap(final AceStateParser.Slot slot) {
+        LinearLayout box = new LinearLayout(getContext());
+        box.setOrientation(VERTICAL); box.setPadding(dp(20), dp(10), dp(20), dp(8));
+        final View preview = new View(getContext());
         final EditText input = new EditText(getContext());
-        input.setHint("#RRGGBB");
-        input.setText(slot.color);
-        input.setSingleLine(true);
+        input.setHint("#RRGGBB"); input.setSingleLine(true);
+        int initial = parseColor(slot.color); if (initial == 0) initial = COLOR_EMERALD;
+        input.setText(String.format("#%06X", initial & 0xFFFFFF));
+        final SeekBar[] bars = new SeekBar[3];
+        final String[] names = {"R", "V", "B"};
+        final int[] values = {Color.red(initial), Color.green(initial), Color.blue(initial)};
+        final boolean[] syncing = {false};
+        final Runnable refresh = new Runnable() { @Override public void run() {
+            int color = Color.rgb(values[0], values[1], values[2]);
+            GradientDrawable bg = new GradientDrawable(); bg.setColor(color); bg.setCornerRadius(dp(14));
+            bg.setStroke(dp(1), Color.rgb(150,156,168)); preview.setBackground(bg);
+            if (!syncing[0]) { syncing[0] = true; input.setText(String.format("#%06X", color & 0xFFFFFF)); syncing[0] = false; }
+        }};
+        box.addView(preview, new LayoutParams(LayoutParams.MATCH_PARENT, dp(64)));
+        for (int i = 0; i < 3; i++) {
+            final int index = i;
+            TextView label = new TextView(getContext()); label.setText(names[i]); label.setTextColor(COLOR_MUTED);
+            box.addView(label);
+            bars[i] = new SeekBar(getContext()); bars[i].setMax(255); bars[i].setProgress(values[i]);
+            bars[i].setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                    if (fromUser) { values[index] = progress; refresh.run(); }
+                }
+                @Override public void onStartTrackingTouch(SeekBar bar) {}
+                @Override public void onStopTrackingTouch(SeekBar bar) {}
+            });
+            box.addView(bars[i]);
+        }
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,int a,int b,int c) {}
+            @Override public void onTextChanged(CharSequence s,int a,int b,int c) {
+                if (syncing[0]) return;
+                String normalized = AceStateParser.normalizeColor(s.toString().trim());
+                if (!normalized.isEmpty()) {
+                    int color = parseColor(normalized);
+                    values[0]=Color.red(color); values[1]=Color.green(color); values[2]=Color.blue(color);
+                    for (int i=0;i<3;i++) bars[i].setProgress(values[i]);
+                    syncing[0]=true; refresh.run(); syncing[0]=false;
+                }
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {}
+        });
+        box.addView(input);
+        refresh.run();
         showDialog(new AlertDialog.Builder(getContext())
                 .setTitle(I18n.t("Couleur personnalisée"))
-                .setMessage(I18n.t("Code couleur hexadécimal, par exemple #E53935."))
-                .setView(input)
-                .setNegativeButton(I18n.t("Annuler"), null)
-                .setPositiveButton(I18n.t("Appliquer"),
-                        new DialogInterface.OnClickListener() {
-                            @Override public void onClick(
-                                    DialogInterface dialog, int which) {
-                                String color = AceStateParser.normalizeColor(
-                                        input.getText().toString().trim());
-                                if (color.isEmpty()) {
-                                    toast(I18n.t("Couleur illisible : utilise ")
-                                            + I18n.t("le format #RRGGBB."));
-                                    return;
-                                }
-                                executeSlotOverride(slot, color,
-                                        slot.material, I18n.t("Couleur"));
-                            }
-                        }));
+                .setMessage(I18n.t("Sélecteur ou code couleur hexadécimal, par exemple #E53935."))
+                .setView(box).setNegativeButton(I18n.t("Annuler"), null)
+                .setPositiveButton(I18n.t("Appliquer"), new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        String color = AceStateParser.normalizeColor(input.getText().toString().trim());
+                        if (color.isEmpty()) color = String.format("#%02X%02X%02X", values[0], values[1], values[2]);
+                        executeSlotOverride(slot, color, slot.material, I18n.t("Couleur"));
+                    }
+                }));
     }
 
     private void onMaterialTap(final AceStateParser.Slot slot) {
@@ -1010,6 +1167,16 @@ final class MultiAceNativeView extends LinearLayout {
                                      final String colorHex,
                                      final String material,
                                      final String label) {
+        executeSlotOverride(slot, colorHex, material, slot.brand,
+                slot.subtype, label);
+    }
+
+    private void executeSlotOverride(final AceStateParser.Slot slot,
+                                     final String colorHex,
+                                     final String material,
+                                     final String brand,
+                                     final String subtype,
+                                     final String label) {
         final String url = serverUrl;
         if (url == null || url.isEmpty() || commandInFlight) {
             toast(I18n.t("Adresse de l'imprimante non configurée."));
@@ -1020,7 +1187,7 @@ final class MultiAceNativeView extends LinearLayout {
             // Contrat exact decay71 : les six champs, marque et
             // sous-type actuels préservés (un champ omis efface).
             body = AcePhotoLogic.slotOverrideJson(slot.aceIndex,
-                    slot.slotIndex, material, slot.brand, slot.subtype,
+                    slot.slotIndex, material, brand, subtype,
                     colorHex);
         } catch (IllegalArgumentException e) {
             toast(e.getMessage());
@@ -1155,7 +1322,7 @@ final class MultiAceNativeView extends LinearLayout {
         }
         state.setText(text.toString());
         state.setTextColor(dryer.activeKnown && dryer.active
-                ? COLOR_ORANGE : COLOR_MUTED);
+                ? COLOR_EMERALD : COLOR_MUTED);
         state.setTextSize(13);
         state.setTypeface(Typeface.DEFAULT_BOLD);
         row.addView(state, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
@@ -1410,84 +1577,101 @@ final class MultiAceNativeView extends LinearLayout {
         return card;
     }
 
+    /** Tetes T1-T4 alignees sur une seule ligne, avec image. */
     private LinearLayout headsGrid() {
-        LinearLayout grid = new LinearLayout(getContext());
-        grid.setOrientation(VERTICAL);
-        for (int row = 0; row < 2; row++) {
-            LinearLayout line = new LinearLayout(getContext());
-            line.setOrientation(HORIZONTAL);
-            for (int col = 0; col < 2; col++) {
-                final int headIndex = row * 2 + col;
-                LinearLayout cell = headCard(headIndex);
-                LayoutParams params = new LayoutParams(0,
-                        LayoutParams.WRAP_CONTENT, 1f);
-                if (col > 0) {
-                    params.leftMargin = dp(10);
-                }
-                line.addView(cell, params);
-            }
-            if (row > 0) {
-                LayoutParams lineParams = new LayoutParams(
-                        LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-                lineParams.topMargin = dp(10);
-                grid.addView(line, lineParams);
-            } else {
-                grid.addView(line);
-            }
+        LinearLayout row = new LinearLayout(getContext());
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(Gravity.TOP);
+        for (int headIndex = 0; headIndex < 4; headIndex++) {
+            LayoutParams params = new LayoutParams(0,
+                    LayoutParams.WRAP_CONTENT, 1f);
+            if (headIndex > 0) params.leftMargin = dp(6);
+            row.addView(headCard(headIndex), params);
         }
-        return grid;
+        return row;
     }
 
     private LinearLayout headCard(final int headIndex) {
         AceStateParser.Toolhead head = lastState.toolheadAt(headIndex);
+        boolean inAction = AcePhotoLogic.inAction(headIndex,
+                printActive, activeHead);
+        boolean hasFilament = head != null && head.hasFilament();
+        int spoolColor = head == null ? 0 : parseColor(head.color);
         LinearLayout card = card();
-        card.setPadding(dp(12), dp(10), dp(12), dp(12));
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(COLOR_CARD);
+        cardBg.setCornerRadius(dp(16));
+        cardBg.setStroke(dp(inAction ? 2 : 1),
+                inAction ? COLOR_EMERALD : COLOR_BORDER);
+        card.setBackground(cardBg);
+        card.setPadding(dp(6), dp(8), dp(6), dp(8));
 
         LinearLayout top = new LinearLayout(getContext());
         top.setOrientation(HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView label = new TextView(getContext());
         label.setText("T" + (headIndex + 1)
-                + (AcePhotoLogic.inAction(headIndex, printActive,
-                        activeHead) ? I18n.t(" · En action") : ""));
-        label.setTextColor(AcePhotoLogic.inAction(headIndex,
-                printActive, activeHead) ? COLOR_ORANGE : COLOR_MUTED);
+                + (inAction ? I18n.t(" · En action") : ""));
+        label.setTextColor(inAction ? COLOR_EMERALD : COLOR_MUTED);
         label.setTextSize(13);
         label.setTypeface(Typeface.DEFAULT_BOLD);
-        top.addView(label, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-        if (head != null && !head.color.isEmpty()) {
-            top.addView(colorDot(head.color));
-        }
+        top.addView(label, new LayoutParams(0,
+                LayoutParams.WRAP_CONTENT, 1f));
+        View dot = new View(getContext());
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(spoolColor != 0 && hasFilament
+                ? spoolColor : Color.rgb(52, 57, 68));
+        dotBg.setStroke(dp(1), Color.rgb(120, 126, 138));
+        dot.setBackground(dotBg);
+        top.addView(dot, new LayoutParams(dp(18), dp(18)));
         card.addView(top);
 
+        ImageView image = new ImageView(getContext());
+        Bitmap bitmap = toolheadBitmap(hasFilament && spoolColor != 0
+                ? spoolColor : Color.rgb(120, 126, 138));
+        if (bitmap != null) image.setImageBitmap(bitmap);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setContentDescription("T" + (headIndex + 1));
+        LayoutParams imageParams = new LayoutParams(
+                LayoutParams.MATCH_PARENT, dp(92));
+        imageParams.topMargin = dp(4);
+        card.addView(image, imageParams);
+
         TextView material = new TextView(getContext());
-        boolean hasFilament = head != null && head.hasFilament();
         material.setText(head == null ? "—"
                 : !head.material.isEmpty()
                         ? head.material
                                 + (head.brand.isEmpty() ? "" : " " + head.brand)
                         : hasFilament ? I18n.t("Filament chargé") : I18n.t("Vide"));
         material.setTextColor(COLOR_TEXT);
-        material.setTextSize(15);
+        material.setTextSize(12);
         material.setTypeface(Typeface.DEFAULT_BOLD);
         material.setPadding(0, dp(4), 0, 0);
+        material.setGravity(Gravity.CENTER);
+        material.setSingleLine(true);
+        material.setEllipsize(android.text.TextUtils.TruncateAt.END);
         card.addView(material);
 
         TextView source = new TextView(getContext());
         if (head != null && head.sourceAce >= 0 && head.sourceSlot >= 0) {
             source.setText("ACE " + display(head.sourceAce)
-                    + " · emplacement " + display(head.sourceSlot));
+                    + I18n.t(" · emplacement ") + display(head.sourceSlot));
         } else if (hasFilament) {
-            source.setText("Source inconnue");
+            source.setText(I18n.t("Source inconnue"));
         } else {
             source.setText(I18n.t("Aucun filament"));
         }
         source.setTextColor(COLOR_MUTED);
-        source.setTextSize(12);
-        source.setPadding(0, dp(2), 0, dp(10));
+        source.setTextSize(10);
+        source.setPadding(0, dp(2), 0, dp(6));
+        source.setGravity(Gravity.CENTER);
+        source.setMinHeight(dp(28));
         card.addView(source);
 
         Button unload = actionButton(I18n.t("Décharger"), false);
+        unload.setTextSize(11);
+        unload.setPadding(dp(2), dp(6), dp(2), dp(6));
         boolean enabled = hasFilament && !commandInFlight
                 && !lastState.swapInProgress;
         unload.setEnabled(enabled);
@@ -1500,6 +1684,36 @@ final class MultiAceNativeView extends LinearLayout {
         card.addView(unload, new LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         return card;
+    }
+
+    /** Dessin de tete recoloré, cache par couleur de tube. */
+    private Bitmap toolheadBitmap(int tubeColor) {
+        Bitmap bitmap = TOOLHEAD_CACHE.get(tubeColor);
+        if (bitmap != null) {
+            return bitmap;
+        }
+        if (toolheadBase == null) {
+            toolheadBase = BitmapFactory.decodeResource(
+                    getResources(), R.drawable.toolhead_dessin);
+        }
+        if (toolheadBase == null) {
+            return null;
+        }
+        bitmap = toolheadBase.copy(Bitmap.Config.ARGB_8888, true);
+        int width = bitmap.getWidth();
+        int height = bitmap.getHeight();
+        int[] pixels = new int[width * height];
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
+        for (int i = 0; i < pixels.length; i++) {
+            pixels[i] = ToolheadDrawingLogic.recolorPixel(
+                    pixels[i], tubeColor);
+        }
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height);
+        if (TOOLHEAD_CACHE.size() >= 24) {
+            TOOLHEAD_CACHE.clear();
+        }
+        TOOLHEAD_CACHE.put(tubeColor, bitmap);
+        return bitmap;
     }
 
     private LinearLayout aceCard(AceStateParser.AceUnit ace) {
@@ -1526,7 +1740,7 @@ final class MultiAceNativeView extends LinearLayout {
         TextView status = new TextView(getContext());
         if (ace.index == lastState.activeAceIndex) {
             status.setText("● Actif");
-            status.setTextColor(COLOR_BLUE);
+            status.setTextColor(COLOR_EMERALD);
         } else if (ace.connectedKnown && !ace.connected) {
             status.setText(I18n.t("Non connecté"));
             status.setTextColor(COLOR_RED);
@@ -1632,10 +1846,10 @@ final class MultiAceNativeView extends LinearLayout {
             button.setTextSize(11);
             button.setTypeface(Typeface.DEFAULT_BOLD);
             button.setSingleLine(true);
-            button.setTextColor(action.enabled ? Color.WHITE : COLOR_MUTED);
+            button.setTextColor(action.enabled ? Color.rgb(4, 32, 22) : COLOR_MUTED);
             int bg = !action.enabled ? Color.rgb(35, 41, 52)
                     : action.kind == AcePhotoLogic.ACTION_UNLOAD
-                            ? COLOR_ORANGE : COLOR_BLUE;
+                            ? COLOR_EMERALD_DARK : COLOR_EMERALD;
             button.setBackground(rounded(bg, 10));
             button.setPadding(dp(2), dp(8), dp(2), dp(8));
             button.setMinHeight(dp(48));
@@ -1765,10 +1979,10 @@ final class MultiAceNativeView extends LinearLayout {
         Button button = new Button(getContext());
         button.setText(text);
         button.setAllCaps(false);
-        button.setTextColor(Color.WHITE);
+        button.setTextColor(primary ? Color.rgb(4, 32, 22) : Color.WHITE);
         button.setTextSize(14);
         button.setTypeface(Typeface.DEFAULT_BOLD);
-        button.setBackground(rounded(primary ? COLOR_BLUE
+        button.setBackground(rounded(primary ? COLOR_EMERALD
                 : Color.rgb(52, 58, 70), 12));
         button.setPadding(dp(16), dp(10), dp(16), dp(10));
         button.setMinHeight(dp(44));

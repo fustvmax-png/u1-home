@@ -887,6 +887,67 @@ public final class MakerWorldConverterTest {
                 "https://makerworld.com/fr/models/1".equals(
                         MakerWorldLogic.normalizeMakerWorldUrl(
                                 "http://makerworld.com/fr/models/1")));
+        check("téléchargement extension 3mf nom",
+                ".3mf".equals(MakerWorldLogic.modelDownloadExtension(
+                        "piece.3MF", "application/octet-stream",
+                        "https://makerworld.com/dl/1")));
+        check("téléchargement extension stl nom",
+                ".stl".equals(MakerWorldLogic.modelDownloadExtension(
+                        "piece.stl", "application/octet-stream",
+                        "https://makerworld.com/dl/1")));
+        check("téléchargement extension stl MIME",
+                ".stl".equals(MakerWorldLogic.modelDownloadExtension(
+                        "piece", "model/stl",
+                        "https://makerworld.com/dl/1")));
+        check("téléchargement extension 3mf URL",
+                ".3mf".equals(MakerWorldLogic.modelDownloadExtension(
+                        "piece", "application/octet-stream",
+                        "https://makerworld.com/dl/piece.3mf?x=1")));
+        String chromeUa = MakerWorldLogic.chromeAndroidUserAgent(
+                "Mozilla/5.0 (Linux; Android 14; SM-X710 Build/UP1A; wv) "
+                        + "AppleWebKit/537.36 (KHTML, like Gecko) "
+                        + "Version/4.0 Chrome/131.0.6778.39 Mobile "
+                        + "Safari/537.36");
+        check("UA Chrome Android sans marqueurs WebView",
+                chromeUa.contains("Chrome/131.0.6778.39")
+                        && chromeUa.contains("SM-X710")
+                        && !chromeUa.contains("; wv")
+                        && !chromeUa.contains("Version/4.0")
+                        && MakerWorldLogic.chromeAndroidUserAgent(null)
+                                .contains("Chrome/"));
+        check("réessai 503/504 borné",
+                MakerWorldLogic.makerWorldRetryDelayMs(503, 0) == 1500
+                        && MakerWorldLogic.makerWorldRetryDelayMs(504, 1) == 3000
+                        && MakerWorldLogic.makerWorldRetryDelayMs(503, 2) == 6000
+                        && MakerWorldLogic.makerWorldRetryDelayMs(503, 3) == -1
+                        && MakerWorldLogic.makerWorldRetryDelayMs(404, 0) == -1);
+        check("JSON passerelle brut détecté",
+                MakerWorldLogic.isTransientMakerWorldBody(
+                        "{\"code\":500,\"msg\":\"504 GATEWAY_TIMEOUT "
+                                + "\\\"Response took longer than timeout: "
+                                + "PT10S\\\"\",\"data\":null}")
+                        && !MakerWorldLogic.isTransientMakerWorldBody(
+                                "Search Models Featured Models")
+                        && !MakerWorldLogic.isTransientMakerWorldBody(
+                                "{\"name\":\"piece\"}"));
+        check("dernier téléchargement modèle détecté",
+                MakerWorldLogic.newestDownloadedModelIndex(
+                        new String[]{"vieux.3mf", "piece.stl",
+                                "photo.jpg", "nouveau.3MF"},
+                        new long[]{1000L, 19000L, 19500L, 18000L},
+                        new long[]{10L, 20L, 30L, 40L}, 15000L) == 1
+                        && MakerWorldLogic.newestDownloadedModelIndex(
+                                new String[]{"vieux.3mf"},
+                                new long[]{1000L}, new long[]{10L},
+                                15000L) == -1
+                        && MakerWorldLogic.newestDownloadedModelIndex(
+                                new String[]{"vide.3mf"},
+                                new long[]{19000L}, new long[]{0L},
+                                15000L) == -1);
+        check("téléchargement zip refusé",
+                MakerWorldLogic.modelDownloadExtension(
+                        "piece.zip", "application/zip",
+                        "https://makerworld.com/dl/piece.zip") == null);
         check("normalize autre hôte null",
                 MakerWorldLogic.normalizeMakerWorldUrl(
                         "https://example.com/models/1") == null

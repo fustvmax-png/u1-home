@@ -84,9 +84,9 @@ final class FilesView extends LinearLayout {
     private static final int COLOR_DISABLED = Color.rgb(45, 50, 60);
     private static final int COLOR_TEXT = Color.rgb(242, 243, 245);
     private static final int COLOR_MUTED = Color.rgb(160, 166, 178);
-    private static final int COLOR_BLUE = Color.rgb(47, 123, 255);
-    private static final int COLOR_ORANGE = Color.rgb(255, 138, 61);
-    private static final int COLOR_GREEN = Color.rgb(52, 199, 123);
+    private static final int COLOR_EMERALD = Color.rgb(16, 185, 129); // vert emeraude
+    private static final int COLOR_WARNING = Color.rgb(255, 138, 61);
+    private static final int COLOR_GREEN = Color.rgb(16, 185, 129);
 
     private static final int MAX_RENDERED = 100;
     private static final String PREF_FILES_SORT = "files_sort";
@@ -186,7 +186,7 @@ final class FilesView extends LinearLayout {
         header.addView(headerProgress, progressParams);
         Button refreshButton = new Button(context);
         refreshButton.setText(I18n.t("Actualiser"));
-        refreshButton.setTextColor(COLOR_BLUE);
+        refreshButton.setTextColor(COLOR_EMERALD);
         refreshButton.setTextSize(14);
         refreshButton.setAllCaps(false);
         refreshButton.setBackground(rounded(COLOR_CARD, 12, true));
@@ -207,7 +207,7 @@ final class FilesView extends LinearLayout {
         addView(subtitleText);
 
         bannerText = new TextView(context);
-        bannerText.setTextColor(COLOR_ORANGE);
+        bannerText.setTextColor(COLOR_WARNING);
         bannerText.setTextSize(13);
         bannerText.setBackground(rounded(Color.rgb(43, 32, 22), 12, false));
         bannerText.setPadding(dp(12), dp(9), dp(12), dp(9));
@@ -327,10 +327,10 @@ final class FilesView extends LinearLayout {
         errorLayout.addView(errorText);
         Button retryButton = new Button(context);
         retryButton.setText(I18n.t("Réessayer"));
-        retryButton.setTextColor(Color.WHITE);
+        retryButton.setTextColor(Color.rgb(4, 32, 22));
         retryButton.setTextSize(15);
         retryButton.setAllCaps(false);
-        retryButton.setBackground(rounded(COLOR_BLUE, 12, false));
+        retryButton.setBackground(rounded(COLOR_EMERALD, 12, false));
         retryButton.setPadding(dp(22), dp(10), dp(22), dp(10));
         retryButton.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View view) {
@@ -714,8 +714,8 @@ final class FilesView extends LinearLayout {
         chipsParams.topMargin = dp(6);
         root.addView(estimateChips, chipsParams);
         card.estimateChips = estimateChips;
-        card.durationChip = chip("", COLOR_BLUE);
-        card.filamentChip = chip("", COLOR_BLUE);
+        card.durationChip = chip("", COLOR_EMERALD);
+        card.filamentChip = chip("", COLOR_EMERALD);
         estimateChips.addView(card.durationChip);
         LayoutParams filamentParams = new LayoutParams(
                 LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
@@ -729,7 +729,7 @@ final class FilesView extends LinearLayout {
 
         Button printButton = new Button(context);
         printButton.setText(I18n.t("Imprimer"));
-        printButton.setTextColor(Color.WHITE);
+        printButton.setTextColor(Color.rgb(4, 32, 22));
         printButton.setTextSize(15);
         printButton.setTypeface(Typeface.DEFAULT_BOLD);
         printButton.setAllCaps(false);
@@ -787,10 +787,10 @@ final class FilesView extends LinearLayout {
         for (int i = 0; i < sortButtons.size() && i < modes.length; i++) {
             boolean active = modes[i] == sortMode;
             Button button = sortButtons.get(i);
-            button.setTextColor(active ? Color.WHITE : COLOR_MUTED);
+            button.setTextColor(active ? Color.rgb(4, 32, 22) : COLOR_MUTED);
             button.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             button.setBackground(rounded(
-                    active ? COLOR_BLUE : COLOR_CARD, 12, !active));
+                    active ? COLOR_EMERALD : COLOR_CARD, 12, !active));
         }
     }
 
@@ -1062,9 +1062,9 @@ final class FilesView extends LinearLayout {
         boolean canPrint = stateKnown && !printerBusy && !startingPrint && !deletingFile;
         for (Card card : cards) {
             card.printButton.setEnabled(canPrint);
-            card.printButton.setTextColor(canPrint ? Color.WHITE : COLOR_MUTED);
+            card.printButton.setTextColor(canPrint ? Color.rgb(4, 32, 22) : COLOR_MUTED);
             card.printButton.setBackground(
-                    rounded(canPrint ? COLOR_BLUE : COLOR_DISABLED, 12, false));
+                    rounded(canPrint ? COLOR_EMERALD : COLOR_DISABLED, 12, false));
             card.printButton.setAlpha(canPrint ? 1f : 0.6f);
         }
         String banner = null;
@@ -1194,7 +1194,7 @@ final class FilesView extends LinearLayout {
                                 continue;
                             }
                             if (resultMetadata != null) {
-                                card.durationChip.setTextColor(COLOR_BLUE);
+                                card.durationChip.setTextColor(COLOR_EMERALD);
                                 applyMetadata(card, resultMetadata);
                             } else if (resultFailed) {
                                 card.estimateChips.setVisibility(GONE);

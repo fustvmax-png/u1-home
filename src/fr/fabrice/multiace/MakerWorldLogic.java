@@ -21,8 +21,7 @@ final class MakerWorldLogic {
     }
 
     // ------------------------------------------------------------------
-    // URL MakerWorld
-    // ------------------------------------------------------------------
+    // URL MakerWorld (seule source de modeles, v10.6)
 
     /** https uniquement, hôte makerworld.com ou *.makerworld.com. */
     static boolean isMakerWorldUrl(String url) {
@@ -73,7 +72,6 @@ final class MakerWorldLogic {
         if (lower.startsWith("http://")) {
             trimmed = "https://" + trimmed.substring(7);
         } else if (!lower.contains("://")) {
-            // Domaine sans schéma : makerworld.com/... ou www....
             String hostPart = trimmed;
             int slash = hostPart.indexOf('/');
             if (slash >= 0) {
@@ -95,6 +93,100 @@ final class MakerWorldLogic {
         return isMakerWorldUrl(trimmed) ? trimmed : null;
     }
 
+    /**
+     * Agent Chrome Android complet depuis l'UA WebView par défaut :
+     * retire les marqueurs WebView ("; wv", "Version/4.0") qui font
+     * refuser certains sites (503 anti-robot), garde modèle et
+     * version Chrome réels du téléphone.
+     */
+    static String chromeAndroidUserAgent(String defaultUa) {
+        String fallback = "Mozilla/5.0 (Linux; Android 14; Mobile) "
+                + "AppleWebKit/537.36 (KHTML, like Gecko) "
+                + "Chrome/131.0.0.0 Mobile Safari/537.36";
+        if (defaultUa == null || !defaultUa.contains("Chrome/")) {
+            return fallback;
+        }
+        String ua = defaultUa
+                .replace("; wv)", ")")
+                .replace("Version/4.0 ", "")
+                .replace("  ", " ")
+                .trim();
+        return ua.contains("Chrome/") ? ua : fallback;
+    }
+
+    /**
+     * Réessai automatique borné sur 503/504 de MakerWorld :
+     * 1,5 s, 3 s, 6 s (tentatives 0, 1, 2), sinon -1.
+     */
+    static long makerWorldRetryDelayMs(int statusCode, int attempt) {
+        if (statusCode != 503 && statusCode != 504) {
+            return -1;
+        }
+        if (attempt == 0) return 1500;
+        if (attempt == 1) return 3000;
+        if (attempt == 2) return 6000;
+        return -1;
+    }
+
+    /**
+     * Corps de page = JSON d'erreur passerelle brut
+     * ({"code":500,"msg":"504 GATEWAY_TIMEOUT…"}),
+     * à ne jamais montrer tel quel.
+     */
+    static boolean isTransientMakerWorldBody(String bodyText) {
+        if (bodyText == null) {
+            return false;
+        }
+        String text = bodyText.trim();
+        if (!text.startsWith("{") || text.length() > 2000) {
+            return false;
+        }
+        String upper = text.toUpperCase(Locale.ROOT);
+        return upper.contains("GATEWAY_TIMEOUT")
+                || upper.contains("GATEWAY TIMEOUT")
+                || upper.contains("\"CODE\":503")
+                || upper.contains("\"CODE\": 503")
+                || upper.contains("\"CODE\":504")
+                || upper.contains("\"CODE\": 504")
+                || (upper.contains("\"CODE\":500")
+                        && upper.contains("TIMEOUT"));
+    }
+
+    /**
+     * Dernier téléchargement modèle (.3mf/.stl) générique
+     * (import manuel) : index du candidat le
+     * plus récent modifié après sinceMillis (marge 5 s), taille > 0,
+     * sinon -1. Pur, testable hors ligne.
+     */
+    static int newestDownloadedModelIndex(String[] names,
+                                          long[] modifiedMillis,
+                                          long[] sizes,
+                                          long sinceMillis) {
+        if (names == null || modifiedMillis == null || sizes == null) {
+            return -1;
+        }
+        int best = -1;
+        long bestModified = Long.MIN_VALUE;
+        int count = Math.min(names.length,
+                Math.min(modifiedMillis.length, sizes.length));
+        for (int i = 0; i < count; i++) {
+            String name = names[i] == null ? ""
+                    : names[i].toLowerCase(Locale.ROOT);
+            if (!(name.endsWith(".3mf") || name.endsWith(".stl"))) {
+                continue;
+            }
+            if (sizes[i] <= 0
+                    || modifiedMillis[i] < sinceMillis - 5000L) {
+                continue;
+            }
+            if (modifiedMillis[i] > bestModified) {
+                bestModified = modifiedMillis[i];
+                best = i;
+            }
+        }
+        return best;
+    }
+
     private static boolean containsSpace(String s) {
         for (int i = 0; i < s.length(); i++) {
             if (Character.isWhitespace(s.charAt(i))) {
@@ -102,6 +194,56 @@ final class MakerWorldLogic {
             }
         }
         return false;
+    }
+
+    /**
+     * Extension d'un téléchargement modèle : .3mf ou .stl seulement.
+     * Le nom fourni par le site prime ; à défaut le type MIME puis
+     * le chemin de l'URL ; sinon repli .3mf (profil MakerWorld).
+     * Un autre format explicite (.zip, .gcode…) donne null.
+     */
+    static String modelDownloadExtension(String fileName, String mimeType,
+                                         String url) {
+        String fromName = extensionOf(fileName);
+        if (fromName != null) {
+            return ".3mf".equals(fromName) || ".stl".equals(fromName)
+                    ? fromName : null;
+        }
+        String mime = mimeType == null ? ""
+                : mimeType.toLowerCase(Locale.ROOT);
+        if (mime.contains("3mf")) {
+            return ".3mf";
+        }
+        if (mime.contains("stl") || mime.contains("application/sla")) {
+            return ".stl";
+        }
+        String fromUrl = extensionOf(url);
+        if (fromUrl != null) {
+            return ".3mf".equals(fromUrl) || ".stl".equals(fromUrl)
+                    ? fromUrl : null;
+        }
+        return ".3mf";
+    }
+
+    private static String extensionOf(String value) {
+        if (value == null) {
+            return null;
+        }
+        String clean = value.trim();
+        int cut = clean.length();
+        int q = clean.indexOf('?');
+        if (q >= 0) cut = Math.min(cut, q);
+        int h = clean.indexOf('#');
+        if (h >= 0) cut = Math.min(cut, h);
+        clean = clean.substring(0, cut);
+        int slash = Math.max(clean.lastIndexOf('/'),
+                clean.lastIndexOf('\\'));
+        String name = slash >= 0 ? clean.substring(slash + 1) : clean;
+        int dot = name.lastIndexOf('.');
+        if (dot <= 0 || dot == name.length() - 1) {
+            return null;
+        }
+        return name.substring(dot).toLowerCase(Locale.ROOT);
     }
 
     // ------------------------------------------------------------------

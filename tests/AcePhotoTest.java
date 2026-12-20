@@ -355,6 +355,13 @@ public final class AcePhotoTest {
         check("quantité depuis weight_g", slot != null
                 && Math.round(slot.remainingGrams) == 942
                 && Math.round(slot.remainingPercent) == 94);
+        java.util.List<AceStateParser.Slot> inv =
+                AceStateParser.extractTspools(json.replace(
+                "\"spool_binding\":{\"0_1\":\"7\"}",
+                "\"spool_binding\":{\"0_1\":\"7\"},\"x\":1"));
+        check("inventaire spools complet", inv.size() == 1
+                && inv.get(0).aceIndex == 0 && inv.get(0).slotIndex == 1
+                && Math.round(inv.get(0).remainingGrams) == 942);
         check("identité serveur jamais écrasée par la bobine",
                 slot != null && "PLA".equals(slot.material)
                         && "Marque".equals(slot.brand));
@@ -530,9 +537,13 @@ public final class AcePhotoTest {
                 AcePhotoLogic.quantityLabel(Double.NaN, 942)));
         check("quantité inconnue = rien", "".equals(
                 AcePhotoLogic.quantityLabel(Double.NaN, Double.NaN)));
+        check("nom bobine simple", "Generic Basic".equals(
+                AcePhotoLogic.spoolName("Generic", "Basic", "PLA")));
+        check("nom bobine marque", "Polymaker Basic".equals(
+                AcePhotoLogic.spoolName("Polymaker", "Basic", "PLA")));
         check("quantité détail panneau", "94 % · 942 g".equals(
                 AcePhotoLogic.quantityDetail(94, 942)));
-        check("étiquette avec quantité", "2 · PLA · 94 %".equals(
+        check("étiquette avec quantité % et g", "2 · PLA · 94 % · 942 g".equals(
                 AcePhotoLogic.spoolLabel(2, "PLA", false, -1, false,
                         94, 942)));
         check("étiquette vide sans quantité", "4 · Vide".equals(

@@ -19,10 +19,13 @@ import android.os.Bundle;
 import android.os.Build;
 import android.os.Handler;
 import android.os.PowerManager;
+import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.os.Looper;
 import android.text.InputType;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.WindowInsets;
 import android.view.View;
@@ -57,6 +60,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Locale;
 
 /**
  * MultiACE : coquille Android plein écran autour de l'interface web MultiACE
@@ -76,7 +82,7 @@ public class MainActivity extends Activity {
     private static final int COLOR_BAR = Color.rgb(23, 26, 33);
     private static final int COLOR_TEXT = Color.rgb(242, 243, 245);
     private static final int COLOR_MUTED = Color.rgb(184, 189, 199);
-    private static final int COLOR_ACCENT = Color.rgb(255, 138, 61);
+    private static final int COLOR_ACCENT = Color.rgb(16, 185, 129); // vert emeraude
 
     private static final int TAB_HOME = 0;
     private static final int TAB_FILES = 1;
@@ -89,6 +95,7 @@ public class MainActivity extends Activity {
     private static final int TAB_FIRMWARE = 8;
     private static final int TAB_MAINTENANCE = 9;
     private static final int TAB_MAKER = 10;
+    private static final int TAB_PRINTER = 11;
 
     private WebView webView;
     private ScrollView dashboardScroll;
@@ -100,8 +107,17 @@ public class MainActivity extends Activity {
     private FirmwareView firmwareView;
     private MaintenanceView maintenanceView;
     private MakerWorldView makerView;
-    /** WebView sur la page officielle MakerWorld (v8.0). */
+    /** WebView page officielle MakerWorld (seule source, v10.6). */
     private boolean makerWorldMode;
+    /** URL MakerWorld, séparée de l'adresse imprimante. */
+    private String makerWorldUrl;
+    private String defaultUserAgent;
+    private String printerUserAgent;
+    /** Réessais automatiques bornés 503/504 de MakerWorld. */
+    private final Handler modelRetryHandler =
+            new Handler(Looper.getMainLooper());
+    private int modelRetryAttempts;
+    private Runnable modelRetryRunnable;
     private Button cameraPhotoButton;
     private ScrollView aceScroll;
     private MultiAceNativeView aceView;
@@ -147,9 +163,13 @@ public class MainActivity extends Activity {
     private String metadataFilename;
     private double metadataEstimatedSeconds = -1;
     private long metadataRetryAtMillis;
+    private android.graphics.Bitmap metadataThumbnail;
+    private boolean metadataThumbnailTried;
     private ProgressBar progressBar;
     private LinearLayout errorView;
+    private TextView errorHeading;
     private TextView errorMessage;
+    private Button errorSettingsButton;
     private ValueCallback<Uri[]> filePathCallback;
     private String serverUrl;
     private String currentUrl;
@@ -314,7 +334,7 @@ public class MainActivity extends Activity {
         tailscaleBanner = new LinearLayout(this);
         tailscaleBanner.setOrientation(LinearLayout.HORIZONTAL);
         tailscaleBanner.setGravity(Gravity.CENTER_VERTICAL);
-        tailscaleBanner.setBackgroundColor(Color.rgb(31, 41, 55));
+        tailscaleBanner.setBackgroundColor(Color.rgb(18, 38, 31));
         tailscaleBanner.setPadding(dp(16), dp(8), dp(8), dp(8));
         tailscaleBanner.setVisibility(View.GONE);
         tailscaleBannerText = new TextView(this);
@@ -350,6 +370,7 @@ public class MainActivity extends Activity {
             @Override public void onPhotoTap() { takePhoto(); }
             @Override public void onCommand(String action) { handleCommand(action); }
             @Override public void onToolheadTap(int head) { showToolheadPanel(head); }
+            @Override public void onPrintProjectTap() { goMakerWorld(); }
         });
         dashboardView.mirrorView().setListener(new RemoteScreenView.Listener() {
             @Override public void onOpenFirmwareConfig() { openFirmwareConfig(); }
@@ -399,6 +420,7 @@ public class MainActivity extends Activity {
         aceView.setServerUrl(serverUrl);
         aceView.setListener(new MultiAceNativeView.Listener() {
             @Override public void onOpenWebPage() { goWebMultiAce(); }
+            @Override public void onOpenMySpools() { showMySpools(); }
             @Override public void onStateJson(String json) {
                 // Cache partagé : l'Accueil affiche les couleurs des
                 // têtes sans relire l'état tout de suite.
@@ -466,6 +488,9 @@ public class MainActivity extends Activity {
             @Override public void onImportFile(boolean gcode) {
                 startImportFile(gcode);
             }
+            @Override public void onImportLatestDownload() {
+                importLatestDownload();
+            }
             @Override public void onOpenWebMultiAce() { goWebMultiAce(); }
             @Override public void onPrintStarted(String filename) { goHome(); }
             @Override public void onDeclaredSaved(int head, String color,
@@ -491,7 +516,7 @@ public class MainActivity extends Activity {
         cameraPhotoButton.setTypeface(Typeface.DEFAULT_BOLD);
         android.graphics.drawable.GradientDrawable photoBg =
                 new android.graphics.drawable.GradientDrawable();
-        photoBg.setColor(Color.argb(210, 31, 41, 55));
+        photoBg.setColor(Color.argb(210, 18, 38, 31));
         photoBg.setCornerRadius(dp(12));
         cameraPhotoButton.setBackground(photoBg);
         cameraPhotoButton.setPadding(dp(18), dp(10), dp(18), dp(10));
@@ -548,11 +573,15 @@ public class MainActivity extends Activity {
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { goHome(); }
                 }));
-        nav.addView(navItem(R.drawable.ic_nav_files, I18n.t("Fichiers"), 1,
+        nav.addView(navItem(R.drawable.ic_nav_screen, I18n.t("Imprimante"), 1,
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { goPrinter(); }
+                }));
+        nav.addView(navItem(R.drawable.ic_nav_files, I18n.t("Fichiers"), 2,
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { goFiles(); }
                 }));
-        nav.addView(navItem(R.drawable.ic_nav_multiace, "MultiACE", 2,
+        nav.addView(navItem(R.drawable.ic_nav_multiace, "MultiACE", 3,
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { goMultiAce(); }
                 }));
@@ -560,11 +589,11 @@ public class MainActivity extends Activity {
         // la place de l'ancien onglet Caméra. La caméra reste
         // sur l'Accueil (WebRTC, plein écran et photo au toucher
         // de la carte) et via le widget.
-        nav.addView(navItem(R.drawable.ic_nav_slicer, I18n.t("Trancher"), 3,
+        nav.addView(navItem(R.drawable.ic_nav_slicer, I18n.t("Trancher"), 4,
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { goMakerWorld(); }
                 }));
-        nav.addView(navItem(R.drawable.ic_nav_more, I18n.t("Plus"), 4,
+        nav.addView(navItem(R.drawable.ic_nav_more, I18n.t("Plus"), 5,
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { showMoreMenu(); }
                 }));
@@ -621,7 +650,7 @@ public class MainActivity extends Activity {
             text.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             if (active) {
                 GradientDrawable bg = new GradientDrawable();
-                bg.setColor(Color.rgb(42, 36, 30));
+                bg.setColor(Color.rgb(10, 46, 36));
                 bg.setCornerRadius(dp(16));
                 item.setBackground(bg);
             } else {
@@ -637,13 +666,13 @@ public class MainActivity extends Activity {
         layout.setBackgroundColor(COLOR_BG);
         layout.setPadding(dp(32), dp(32), dp(32), dp(32));
 
-        TextView heading = new TextView(this);
-        heading.setText(I18n.t("Impossible de joindre l'imprimante"));
-        heading.setTextColor(COLOR_TEXT);
-        heading.setTextSize(20);
-        heading.setTypeface(Typeface.DEFAULT_BOLD);
-        heading.setGravity(Gravity.CENTER);
-        layout.addView(heading);
+        errorHeading = new TextView(this);
+        errorHeading.setText(I18n.t("Impossible de joindre l'imprimante"));
+        errorHeading.setTextColor(COLOR_TEXT);
+        errorHeading.setTextSize(20);
+        errorHeading.setTypeface(Typeface.DEFAULT_BOLD);
+        errorHeading.setGravity(Gravity.CENTER);
+        layout.addView(errorHeading);
 
         errorMessage = new TextView(this);
         errorMessage.setTextColor(COLOR_MUTED);
@@ -680,18 +709,25 @@ public class MainActivity extends Activity {
         fallbackParams.topMargin = dp(8);
         layout.addView(cameraFallbackButton, fallbackParams);
 
-        Button settings = new Button(this);
-        settings.setText(I18n.t("Vérifier l'adresse du serveur"));
-        settings.setAllCaps(false);
-        settings.setTextColor(COLOR_TEXT);
-        settings.setBackgroundColor(Color.TRANSPARENT);
-        settings.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showSettings(); }
+        errorSettingsButton = new Button(this);
+        errorSettingsButton.setText(I18n.t("Vérifier l'adresse du serveur"));
+        errorSettingsButton.setAllCaps(false);
+        errorSettingsButton.setTextColor(COLOR_TEXT);
+        errorSettingsButton.setBackgroundColor(Color.TRANSPARENT);
+        errorSettingsButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (makerWorldMode) {
+                    hideError();
+                    goMakerWorld();
+                } else {
+                    showSettings();
+                }
+            }
         });
         LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         settingsParams.topMargin = dp(12);
-        layout.addView(settings, settingsParams);
+        layout.addView(errorSettingsButton, settingsParams);
 
         return layout;
     }
@@ -699,11 +735,34 @@ public class MainActivity extends Activity {
     private void showError(String detail) {
         mainFrameFailed = true;
         progressBar.setVisibility(View.GONE);
+        if (makerWorldMode) {
+            // Un échec MakerWorld n'est jamais un échec
+            // imprimante : ni Wi-Fi, ni Tailscale, ni réglage
+            // d'adresse. L'adresse imprimante n'est pas touchée.
+            errorHeading.setText(I18n.t("Impossible d’ouvrir MakerWorld"));
+            errorMessage.setText(
+                    I18n.t("Le site de modèles ne répond pas pour le moment. ")
+                            + I18n.t("Ton imprimante et son adresse ne sont pas en cause.\n\n")
+                            + I18n.t("Adresse : ")
+                            + (makerWorldUrl == null ? "" : makerWorldUrl)
+                            + (detail == null || detail.isEmpty()
+                                    ? "" : "\n\n" + detail));
+            errorSettingsButton.setText(I18n.t("Retour à Trancher"));
+            cameraFallbackButton.setVisibility(View.GONE);
+            boolean webTab = currentTab == TAB_WEB || currentTab == TAB_CAMERA;
+            errorView.setVisibility(webTab ? View.VISIBLE : View.GONE);
+            if (webTab) {
+                webView.setVisibility(View.INVISIBLE);
+            }
+            return;
+        }
+        errorHeading.setText(I18n.t("Impossible de joindre l'imprimante"));
+        errorSettingsButton.setText(I18n.t("Vérifier l'adresse du serveur"));
         errorMessage.setText(
                 I18n.t("Vérifie que le téléphone est sur le même réseau Wi-Fi que ")
                         + I18n.t("l'imprimante (ou que Tailscale est connecté) et que ")
                         + I18n.t("l'imprimante est allumée.\n\n")
-                        + "Adresse : " + currentUrl
+                        + I18n.t("Adresse : ") + currentUrl
                         + (detail == null || detail.isEmpty() ? "" : "\n\n" + detail));
         boolean webrtcFailed = currentUrl != null
                 && currentUrl.equals(ServerConfig.cameraLiveUrl(serverUrl));
@@ -1110,6 +1169,7 @@ public class MainActivity extends Activity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
@@ -1121,10 +1181,13 @@ public class MainActivity extends Activity {
         // L'interface locale peut mélanger HTTP (webcam, websockets) et HTTPS.
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        defaultUserAgent = WebSettings.getDefaultUserAgent(this);
         String ua = settings.getUserAgentString();
         if (ua != null && !ua.contains("U1Home-Android/4.2")) {
-            settings.setUserAgentString(ua + " U1Home-Android/4.2");
+            ua = ua + " U1Home-Android/4.2";
+            settings.setUserAgentString(ua);
         }
+        printerUserAgent = ua;
 
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
@@ -1151,10 +1214,17 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 progressBar.setVisibility(View.GONE);
+                CookieManager.getInstance().flush();
+                if (makerWorldMode) {
+                    // MakerWorld peut répondre un JSON passerelle
+                    // brut (504) en page principale : ne jamais le
+                    // montrer, réessayer ou écran d'erreur propre.
+                    checkMakerWorldRawBody(view);
+                    return;
+                }
                 if (!mainFrameFailed) {
                     hideError();
                 }
-                CookieManager.getInstance().flush();
             }
 
             @Override
@@ -1168,10 +1238,17 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedHttpError(WebView view, WebResourceRequest request,
                                             WebResourceResponse response) {
-                if (request.isForMainFrame() && response.getStatusCode() >= 400) {
-                    showError(I18n.t("Le serveur a répondu avec le code ")
-                            + response.getStatusCode() + ".");
+                if (!request.isForMainFrame()
+                        || response.getStatusCode() < 400) {
+                    return;
                 }
+                if (makerWorldMode
+                        && scheduleMakerWorldRetry(
+                                response.getStatusCode())) {
+                    return;
+                }
+                showError(I18n.t("Le serveur a répondu avec le code ")
+                        + response.getStatusCode() + ".");
             }
 
             @Override
@@ -1231,11 +1308,12 @@ public class MainActivity extends Activity {
                                         String mimeType, long contentLength) {
                 if (makerWorldMode && url != null
                         && (url.startsWith("https://") || url.startsWith("http://"))) {
-                    // Téléchargement du profil auteur depuis la page
-                    // officielle : récupéré dans la bibliothèque de
+                    // Téléchargement depuis la page officielle
+                    // MakerWorld : récupéré dans
+                    // la bibliothèque de
                     // l'app avec les cookies de session de la WebView
                     // (connexion faite par l'utilisateur lui-même).
-                    downloadMakerWorldFile(url, userAgent,
+                    downloadModelFile(url, userAgent,
                             contentDisposition, mimeType);
                     return;
                 }
@@ -1248,6 +1326,80 @@ public class MainActivity extends Activity {
                 openExternal(Uri.parse(url));
             }
         });
+    }
+
+    /**
+     * 503/504 du site de modèles : réessai automatique borné
+     * (1,5 s / 3 s / 6 s), page d'erreur propre ensuite.
+     */
+    private boolean scheduleMakerWorldRetry(int statusCode) {
+        long delay = MakerWorldLogic.makerWorldRetryDelayMs(
+                statusCode, modelRetryAttempts);
+        if (delay < 0 || makerWorldUrl == null) {
+            return false;
+        }
+        modelRetryAttempts++;
+        mainFrameFailed = true;
+        hideError();
+        webView.setVisibility(View.INVISIBLE);
+        progressBar.setVisibility(View.VISIBLE);
+        Toast.makeText(this,
+                I18n.t("Le site de modèles répond lentement, nouvel essai…"),
+                Toast.LENGTH_SHORT).show();
+        cancelMakerWorldRetry();
+        final String url = makerWorldUrl;
+        modelRetryRunnable = new Runnable() {
+            @Override public void run() {
+                if (makerWorldMode && url.equals(makerWorldUrl)) {
+                    mainFrameFailed = false;
+                    webView.setVisibility(View.VISIBLE);
+                    webView.loadUrl(url);
+                }
+            }
+        };
+        modelRetryHandler.postDelayed(modelRetryRunnable, delay);
+        return true;
+    }
+
+    private void cancelMakerWorldRetry() {
+        if (modelRetryRunnable != null) {
+            modelRetryHandler.removeCallbacks(modelRetryRunnable);
+            modelRetryRunnable = null;
+        }
+    }
+
+    /** JSON passerelle brut en page principale : réessai ou erreur propre. */
+    private void checkMakerWorldRawBody(WebView view) {
+        view.evaluateJavascript(
+                "(document.body?document.body.innerText:'').slice(0,2000)",
+                new ValueCallback<String>() {
+                    @Override public void onReceiveValue(String value) {
+                        if (!makerWorldMode) {
+                            return;
+                        }
+                        String text = value == null ? "" : value;
+                        if (text.length() >= 2
+                                && text.startsWith("\"")
+                                && text.endsWith("\"")) {
+                            text = text.substring(1, text.length() - 1)
+                                    .replace("\\\"", "\"")
+                                    .replace("\\n", "\n");
+                        }
+                        if (MakerWorldLogic
+                                .isTransientMakerWorldBody(text)) {
+                            if (!scheduleMakerWorldRetry(504)) {
+                                showError(I18n.t(
+                                        "Le serveur a répondu avec le code ")
+                                        + "504.");
+                            }
+                            return;
+                        }
+                        if (!mainFrameFailed) {
+                            modelRetryAttempts = 0;
+                            hideError();
+                        }
+                    }
+                });
     }
 
     /** Même hôte que le serveur configuré : rester dans la WebView. Sinon navigateur. */
@@ -1263,8 +1415,8 @@ public class MainActivity extends Activity {
         if (scheme.equals("http") || scheme.equals("https")) {
             String host = uri.getHost();
             if (makerWorldMode && scheme.equals("https")) {
-                // Page officielle MakerWorld et ses redirections de
-                // connexion (Bambu, Google, anti-robot) : rester dans
+                // Page officielle MakerWorld et ses
+                // redirections de connexion : rester dans
                 // la WebView pour que la session serve au téléchargement.
                 return false;
             }
@@ -1299,6 +1451,10 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void goPrinter() {
+        if (serverUrl != null) showTab(TAB_PRINTER);
+    }
+
     private void goFiles() {
         if (serverUrl != null) {
             showTab(TAB_FILES);
@@ -1314,10 +1470,10 @@ public class MainActivity extends Activity {
 
     /** Page web MultiACE de l'imprimante (secours). */
     private void goWebMultiAce() {
-        makerWorldMode = false;
+        boolean wasMakerWorld = makerWorldMode;
         if (serverUrl != null) {
             showTab(TAB_WEB);
-            if (!serverUrl.equals(currentUrl)) {
+            if (wasMakerWorld || !serverUrl.equals(currentUrl)) {
                 loadPage(serverUrl);
             }
         }
@@ -1350,7 +1506,9 @@ public class MainActivity extends Activity {
     /** MakerWorld → U1 / Trancher (v9.8 : onglet bas direct, aussi dans Plus). */
     private void goMakerWorld() {
         if (serverUrl != null) {
+            cancelMakerWorldRetry();
             makerWorldMode = false;
+            makerWorldUrl = null;
             makerView.setServerUrl(serverUrl);
             makerView.setAceStateJson(lastAceStateJson);
             passDeclaredToMaker();
@@ -1359,11 +1517,35 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Page officielle MakerWorld dans la WebView (connexion par l'utilisateur). */
+    /** Page officielle dans la WebView (connexion par l'utilisateur). */
     private void openMakerWorldPage(String url) {
+        // Routage séparé : cette URL va uniquement dans la WebView
+        // du site de modèles. serverUrl/currentUrl (imprimante)
+        // ne sont jamais écrasés, même depuis le menu Plus.
         makerWorldMode = true;
+        makerWorldUrl = url;
+        cancelMakerWorldRetry();
+        modelRetryAttempts = 0;
+        if (webView != null) {
+            // UA Chrome Android complet, sans marqueurs WebView ni
+            // suffixe U1Home (refus anti-robot 503). Cache contourné
+            // pour ne pas resservir une page 503 périmée ; cookies
+            // de session conservés (connexion déjà faite gardée).
+            webView.getSettings().setUserAgentString(
+                    MakerWorldLogic.chromeAndroidUserAgent(
+                            defaultUserAgent));
+            webView.getSettings().setCacheMode(
+                    WebSettings.LOAD_NO_CACHE);
+            webView.clearCache(true);
+            CookieManager cookies = CookieManager.getInstance();
+            cookies.setAcceptCookie(true);
+            cookies.setAcceptThirdPartyCookies(webView, true);
+            cookies.flush();
+        }
         showTab(TAB_WEB);
-        loadPage(url);
+        hideError();
+        webView.setVisibility(View.VISIBLE);
+        webView.loadUrl(makerWorldUrl);
         Toast.makeText(this,
                 I18n.t("Connecte-toi si le site le demande, choisis le profil de ")
                         + I18n.t("l’auteur puis touche Télécharger : le fichier ")
@@ -1371,41 +1553,493 @@ public class MainActivity extends Activity {
                 Toast.LENGTH_LONG).show();
     }
 
-    /** Menu Plus : Écran, Historique, photos, firmware, entretien… */
-    private void showMoreMenu() {
-        final String[] items = {I18n.t("Écran de l'imprimante"),
-                I18n.t("Historique"), "MakerWorld → U1", I18n.t("Photos et timelapses"),
-                I18n.t("Mises à jour firmware"), I18n.t("Entretien"),
-                "Page web MultiACE", I18n.t("Vérifier les mises à jour"),
-                I18n.t("Réglages")};
-        new AlertDialog.Builder(this)
-                .setTitle(I18n.t("Plus"))
-                .setItems(items, new android.content.DialogInterface.OnClickListener() {
-                    @Override public void onClick(
-                            android.content.DialogInterface dialog, int which) {
-                        if (which == 0) {
-                            goScreen();
-                        } else if (which == 1) {
-                            goHistory();
-                        } else if (which == 2) {
-                            goMakerWorld();
-                        } else if (which == 3) {
-                            goMedia();
-                        } else if (which == 4) {
-                            goFirmware();
-                        } else if (which == 5) {
-                            goMaintenance();
-                        } else if (which == 6) {
-                            goWebMultiAce();
-                        } else if (which == 7) {
-                            AppUpdateManager.checkManually(
-                                    MainActivity.this);
-                        } else {
-                            showSettings();
+    /** Cherche le dernier modèle téléchargé et l'importe. */
+    private void importLatestDownload() {
+        // Import générique : dernier .3mf/.stl téléchargé (24 h).
+        final long since = System.currentTimeMillis()
+                - 24L * 60 * 60 * 1000;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                Uri found = null;
+                String foundName = null;
+                try {
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        Uri collection = MediaStore.Downloads
+                                .getContentUri(MediaStore.VOLUME_EXTERNAL);
+                        String[] projection = {
+                                MediaStore.Downloads._ID,
+                                MediaStore.Downloads.DISPLAY_NAME,
+                                MediaStore.Downloads.DATE_MODIFIED,
+                                MediaStore.Downloads.SIZE};
+                        Cursor cursor = getContentResolver().query(
+                                collection, projection, null, null,
+                                MediaStore.Downloads.DATE_MODIFIED
+                                        + " DESC");
+                        if (cursor != null) {
+                            java.util.List<String> names =
+                                    new ArrayList<>();
+                            java.util.List<Long> modified =
+                                    new ArrayList<>();
+                            java.util.List<Long> sizes =
+                                    new ArrayList<>();
+                            java.util.List<Long> ids =
+                                    new ArrayList<>();
+                            while (cursor.moveToNext()
+                                    && names.size() < 200) {
+                                ids.add(cursor.getLong(0));
+                                names.add(cursor.getString(1));
+                                // DATE_MODIFIED en secondes.
+                                modified.add(cursor.getLong(2) * 1000L);
+                                sizes.add(cursor.getLong(3));
+                            }
+                            cursor.close();
+                            String[] nameArray = names.toArray(
+                                    new String[0]);
+                            long[] modifiedArray = new long[names.size()];
+                            long[] sizeArray = new long[names.size()];
+                            for (int i = 0; i < names.size(); i++) {
+                                modifiedArray[i] = modified.get(i);
+                                sizeArray[i] = sizes.get(i);
+                            }
+                            long effectiveSince = since;
+                            int index = MakerWorldLogic
+                                    .newestDownloadedModelIndex(
+                                            nameArray, modifiedArray,
+                                            sizeArray, effectiveSince);
+                            if (index >= 0) {
+                                found = android.content.ContentUris
+                                        .withAppendedId(collection,
+                                                ids.get(index));
+                                foundName = nameArray[index];
+                            }
                         }
                     }
-                })
-                .show();
+                } catch (Exception ignored) {
+                    // Accès téléchargements refusé : repli manuel.
+                }
+                final Uri result = found;
+                final String name = foundName;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (result != null) {
+                            Toast.makeText(MainActivity.this,
+                                    I18n.t("Fichier téléchargé trouvé : ")
+                                            + name,
+                                    Toast.LENGTH_LONG).show();
+                            importUriToLibrary(result, false);
+                        } else {
+                            new AlertDialog.Builder(MainActivity.this)
+                                    .setTitle(I18n.t(
+                                            "Aucun fichier trouvé"))
+                                    .setMessage(I18n.t(
+                                            "Je n’ai pas vu de nouveau ")
+                                            + I18n.t(".3mf ou .stl dans les ")
+                                            + I18n.t("téléchargements. Choisis ")
+                                            + I18n.t("le fichier, ou partage-le ")
+                                            + I18n.t("depuis le navigateur vers ")
+                                            + "U1 Home.")
+                                    .setPositiveButton(I18n.t(
+                                            "Choisir le fichier"),
+                                            new android.content
+                                                    .DialogInterface
+                                                    .OnClickListener() {
+                                                @Override public void
+                                                onClick(android.content
+                                                        .DialogInterface d,
+                                                        int which) {
+                                                    startImportFile(false);
+                                                }
+                                            })
+                                    .setNegativeButton(I18n.t("Annuler"),
+                                            null)
+                                    .show();
+                        }
+                    }
+                });
+            }
+        }, "multiace-download-scan").start();
+    }
+
+
+    /** Mes bobines : stock MultiACE par couleur, recherche, filtres, poids. */
+    private void showMySpools() {
+        if (serverUrl == null) {
+            showMySpoolsWith(lastAceStateJson, null);
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String json = lastAceStateJson;
+                String orca = null;
+                try {
+                    json = httpGetText(AceStateParser.cacheBusted(
+                            ServerConfig.multiaceStateUrl(serverUrl),
+                            System.currentTimeMillis()), false);
+                    lastAceStateJson = json;
+                } catch (Exception ignored) { }
+                try {
+                    orca = httpGetText(ServerConfig.originOf(serverUrl)
+                            + "/multiace/api/orca/spools", false);
+                } catch (Exception ignored) { }
+                try { httpGetText(ServerConfig.originOf(serverUrl)
+                            + "/multiace/api/preflight/livedata", false);
+                } catch (Exception ignored) { }
+                final String shownJson = json;
+                final String shownOrca = orca;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        showMySpoolsWith(shownJson, shownOrca);
+                    }
+                });
+            }
+        }, "multiace-tspool").start();
+    }
+
+    private void showMySpoolsWith(String aceJson, String orcaJson) {
+        AceStateParser.State state = aceJson == null ? null
+                : AceStateParser.parse(aceJson);
+        final List<AceStateParser.Slot> slots =
+                new ArrayList<AceStateParser.Slot>();
+        slots.addAll(AceStateParser.extractTspools(aceJson));
+        boolean fromTspool = !slots.isEmpty();
+        if (!fromTspool && state != null) {
+            for (AceStateParser.AceUnit ace : state.aces) {
+                for (AceStateParser.Slot slot : ace.slots) {
+                    if (!slot.isEmpty()) slots.add(slot);
+                }
+            }
+        }
+        AceStateParser.mergeOrcaSpoolWeights(slots, orcaJson);
+        Collections.sort(slots, new Comparator<AceStateParser.Slot>() {
+            @Override public int compare(AceStateParser.Slot a,
+                                         AceStateParser.Slot b) {
+                int c = a.color.compareToIgnoreCase(b.color);
+                if (c != 0) return c;
+                c = a.material.compareToIgnoreCase(b.material);
+                if (c != 0) return c;
+                c = a.aceIndex - b.aceIndex;
+                return c != 0 ? c : a.slotIndex - b.slotIndex;
+            }
+        });
+        final AceStateParser.State shownState = state;
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(COLOR_BG);
+        root.setPadding(dp(18), dp(14), dp(18), dp(18));
+        TextView title = new TextView(this);
+        title.setText(I18n.t("Mes bobines"));
+        title.setTextColor(COLOR_TEXT);
+        title.setTextSize(22);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        root.addView(title);
+        double totalGrams = 0;
+        boolean anyGrams = false;
+        for (AceStateParser.Slot slot : slots) {
+            if (!Double.isNaN(slot.remainingGrams)) {
+                totalGrams += slot.remainingGrams;
+                anyGrams = true;
+            }
+        }
+        TextView summary = new TextView(this);
+        summary.setText(slots.size() + I18n.t(" bobines")
+               
+                + (anyGrams ? " · " + Math.round(totalGrams) + " g" : ""));
+        summary.setTextColor(COLOR_ACCENT);
+        summary.setTextSize(14);
+        summary.setTypeface(Typeface.DEFAULT_BOLD);
+        summary.setPadding(0, dp(4), 0, dp(10));
+        root.addView(summary);
+        final EditText search = new EditText(this);
+        search.setHint(I18n.t("Rechercher une couleur, un matériau…"));
+        search.setTextColor(COLOR_TEXT);
+        search.setHintTextColor(COLOR_MUTED);
+        search.setSingleLine(true);
+        root.addView(search, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        final String[] filter = {""};
+        LinearLayout filters = new LinearLayout(this);
+        filters.setOrientation(LinearLayout.HORIZONTAL);
+        filters.setPadding(0, dp(8), 0, dp(4));
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        final Runnable[] renderHolder = new Runnable[1];
+        String[] names = {"Tous", "PLA", "PETG", "ABS", "TPU"};
+        for (final String name : names) {
+            Button chip = new Button(this);
+            chip.setText(I18n.t(name));
+            chip.setAllCaps(false);
+            chip.setTextSize(12);
+            chip.setTextColor(COLOR_TEXT);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(Color.rgb(18, 38, 31));
+            bg.setCornerRadius(dp(18));
+            bg.setStroke(dp(1), COLOR_ACCENT);
+            chip.setBackground(bg);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    filter[0] = "Tous".equals(name) ? "" : name;
+                    renderHolder[0].run();
+                }
+            });
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (filters.getChildCount() > 0) cp.leftMargin = dp(6);
+            filters.addView(chip, cp);
+        }
+        android.widget.HorizontalScrollView filterScroll =
+                new android.widget.HorizontalScrollView(this);
+        filterScroll.addView(filters);
+        root.addView(filterScroll);
+        root.addView(list);
+        renderHolder[0] = new Runnable() {
+            @Override public void run() {
+                list.removeAllViews();
+                String query = search.getText().toString().trim()
+                        .toLowerCase(Locale.ROOT);
+                int shown = 0;
+                LinearLayout gridRow = null;
+                int column = 0;
+                for (AceStateParser.Slot slot : slots) {
+                    String hay = (slot.material + " " + slot.brand + " "
+                            + slot.subtype + " " + slot.color + " ACE "
+                            + (shownState == null ? slot.aceIndex + 1
+                                    : shownState.displayIndex(slot.aceIndex)))
+                            .toLowerCase(Locale.ROOT);
+                    if (!filter[0].isEmpty() && !slot.material
+                            .toUpperCase(Locale.ROOT)
+                            .startsWith(filter[0])) continue;
+                    if (!query.isEmpty() && !hay.contains(query)) continue;
+                    shown++;
+                    if (column % 3 == 0) {
+                        gridRow = new LinearLayout(MainActivity.this);
+                        gridRow.setOrientation(LinearLayout.HORIZONTAL);
+                        list.addView(gridRow);
+                    }
+                    column++;
+                    LinearLayout card = new LinearLayout(MainActivity.this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setGravity(Gravity.CENTER);
+                    card.setPadding(dp(6), dp(10), dp(6), dp(10));
+                    GradientDrawable bg = new GradientDrawable();
+                    bg.setColor(Color.rgb(18, 38, 31));
+                    bg.setCornerRadius(dp(14));
+                    bg.setStroke(dp(1), Color.rgb(6, 95, 70));
+                    card.setBackground(bg);
+                    TextView small = new TextView(MainActivity.this);
+                    small.setText(AcePhotoLogic.spoolName(slot.brand, slot.subtype, slot.material));
+                    small.setTextColor(COLOR_TEXT); small.setTextSize(12);
+                    small.setTypeface(Typeface.DEFAULT_BOLD);
+                    small.setGravity(Gravity.CENTER); small.setMaxLines(2);
+                    small.setPadding(0, 0, 0, dp(7));
+                    card.addView(small);
+                    View swatch = new View(MainActivity.this);
+                    GradientDrawable sw = new GradientDrawable();
+                    sw.setShape(GradientDrawable.OVAL);
+                    int parsed = 0;
+                    try { parsed = Color.parseColor(slot.color); }
+                    catch (Exception ignored) { }
+                    sw.setColor(parsed != 0 ? parsed : Color.rgb(90, 96, 108));
+                    sw.setStroke(dp(2), Color.rgb(190, 196, 208));
+                    swatch.setBackground(sw);
+                    card.addView(swatch, new LinearLayout.LayoutParams(dp(58), dp(58)));
+                    String quantity = AcePhotoLogic.quantityDetail(
+                            slot.remainingPercent, slot.remainingGrams);
+                    TextView weight = new TextView(MainActivity.this);
+                    weight.setText(quantity.isEmpty() ? "—" : quantity);
+                    weight.setTextColor(COLOR_TEXT); weight.setTextSize(14); weight.setSingleLine(true);
+                    weight.setTypeface(Typeface.DEFAULT_BOLD);
+                    weight.setGravity(Gravity.CENTER); weight.setPadding(0, dp(7), 0, 0);
+                    card.addView(weight);
+                    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    cp.setMargins(dp(3), dp(6), dp(3), 0);
+                    gridRow.addView(card, cp);
+                }
+                while (gridRow != null && column % 3 != 0) {
+                    View spacer = new View(MainActivity.this);
+                    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, 1, 1f);
+                    sp.setMargins(dp(3), dp(6), dp(3), 0);
+                    gridRow.addView(spacer, sp); column++;
+                }
+                if (shown == 0) {
+                    TextView empty = new TextView(MainActivity.this);
+                    empty.setText(slots.isEmpty()
+                            ? I18n.t("Aucune bobine lue. Ouvre MultiACE "
+                                    + "pour relire l'état.")
+                            : I18n.t("Aucune bobine pour ce filtre."));
+                    empty.setTextColor(COLOR_MUTED);
+                    empty.setTextSize(14);
+                    empty.setPadding(0, dp(14), 0, 0);
+                    list.addView(empty);
+                }
+            }
+        };
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,
+                    int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s,
+                    int a, int b, int c) { renderHolder[0].run(); }
+            @Override public void afterTextChanged(Editable s) { }
+        });
+        renderHolder[0].run();
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(COLOR_BG);
+        scroll.addView(root);
+        new AlertDialog.Builder(this).setView(scroll)
+                .setNegativeButton(I18n.t("Fermer"), null).show();
+    }
+
+    /** Menu Plus en tuiles icones (v10.7), sections emeraude. */
+    private void showMoreMenu() {
+        final AlertDialog[] holder = new AlertDialog[1];
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(COLOR_BG);
+        root.setPadding(dp(18), dp(14), dp(18), dp(18));
+
+        TextView title = new TextView(this);
+        title.setText(I18n.t("Plus"));
+        title.setTextColor(COLOR_TEXT);
+        title.setTextSize(22);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        root.addView(title);
+
+        // Imprimante
+        addMoreSection(root, I18n.t("Imprimante"));
+        LinearLayout row1 = moreRow(root);
+        addMoreTile(row1, holder, R.drawable.ic_nav_screen,
+                I18n.t("Écran de l'imprimante"), new Runnable() {
+                    @Override public void run() { goScreen(); }
+                });
+        addMoreTile(row1, holder, R.drawable.ic_nav_multiace,
+                "Page web MultiACE", new Runnable() {
+                    @Override public void run() { goWebMultiAce(); }
+                });
+        addMoreTile(row1, holder, R.drawable.ic_nav_history,
+                I18n.t("Historique"), new Runnable() {
+                    @Override public void run() { goHistory(); }
+                });
+
+        // Imprimer
+        addMoreSection(root, I18n.t("Imprimer"));
+        LinearLayout row2 = moreRow(root);
+        addMoreTile(row2, holder, R.drawable.ic_nav_slicer,
+                "MakerWorld → U1", new Runnable() {
+                    @Override public void run() { goMakerWorld(); }
+                });
+        addMoreTile(row2, holder, R.drawable.ic_nav_camera,
+                I18n.t("Photos et timelapses"), new Runnable() {
+                    @Override public void run() { goMedia(); }
+                });
+        addMoreTile(row2, holder, R.drawable.ic_nav_files,
+                I18n.t("Fichiers"), new Runnable() {
+                    @Override public void run() { goFiles(); }
+                });
+
+        LinearLayout rowSpools = moreRow(root);
+        addMoreTile(rowSpools, holder, R.drawable.ic_nav_multiace,
+                I18n.t("Mes bobines"), new Runnable() {
+                    @Override public void run() { showMySpools(); }
+                });
+
+        // Entretien
+        addMoreSection(root, I18n.t("Entretien"));
+        LinearLayout row3 = moreRow(root);
+        addMoreTile(row3, holder, R.drawable.ic_qc_temp,
+                I18n.t("Entretien"), new Runnable() {
+                    @Override public void run() { goMaintenance(); }
+                });
+        addMoreTile(row3, holder, R.drawable.ic_nav_refresh,
+                I18n.t("Mises à jour firmware"), new Runnable() {
+                    @Override public void run() { goFirmware(); }
+                });
+        addMoreTile(row3, holder, R.drawable.ic_nav_refresh,
+                I18n.t("Vérifier les mises à jour"), new Runnable() {
+                    @Override public void run() {
+                        AppUpdateManager.checkManually(MainActivity.this);
+                    }
+                });
+
+        // Réglages, tuile large
+        addMoreSection(root, I18n.t("Réglages"));
+        LinearLayout row4 = moreRow(root);
+        addMoreTile(row4, holder, R.drawable.ic_nav_settings,
+                I18n.t("Réglages"), new Runnable() {
+                    @Override public void run() { showSettings(); }
+                });
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(COLOR_BG);
+        scroll.addView(root);
+        holder[0] = new AlertDialog.Builder(this)
+                .setView(scroll)
+                .setNegativeButton(I18n.t("Fermer"), null)
+                .create();
+        holder[0].show();
+    }
+
+    private void addMoreSection(LinearLayout root, String label) {
+        TextView section = new TextView(this);
+        section.setText(label);
+        section.setTextColor(COLOR_ACCENT);
+        section.setTextSize(14);
+        section.setTypeface(Typeface.DEFAULT_BOLD);
+        section.setPadding(0, dp(16), 0, dp(8));
+        root.addView(section);
+    }
+
+    private LinearLayout moreRow(LinearLayout root) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.TOP);
+        root.addView(row, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        return row;
+    }
+
+    private void addMoreTile(LinearLayout row,
+                             final AlertDialog[] holder,
+                             int iconRes, String label,
+                             final Runnable action) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setPadding(dp(6), dp(14), dp(6), dp(12));
+        tile.setClickable(true);
+        tile.setContentDescription(label);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.rgb(18, 38, 31));
+        bg.setCornerRadius(dp(16));
+        bg.setStroke(dp(1), Color.rgb(6, 95, 70));
+        tile.setBackground(bg);
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(iconRes);
+        icon.setColorFilter(COLOR_ACCENT);
+        tile.addView(icon, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        TextView text = new TextView(this);
+        text.setText(label);
+        text.setTextColor(COLOR_TEXT);
+        text.setTextSize(12);
+        text.setTypeface(Typeface.DEFAULT_BOLD);
+        text.setGravity(Gravity.CENTER);
+        text.setPadding(0, dp(8), 0, 0);
+        tile.addView(text);
+        tile.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (holder[0] != null) {
+                    holder[0].dismiss();
+                }
+                action.run();
+            }
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (row.getChildCount() > 0) {
+            params.leftMargin = dp(10);
+        }
+        row.addView(tile, params);
     }
 
     /**
@@ -1435,7 +2069,7 @@ public class MainActivity extends Activity {
     private void openFirmwareConfig() {
         if (serverUrl != null) {
             showTab(TAB_WEB);
-            activeNavIndex = 4;
+            activeNavIndex = 5;
             updateNavState();
             loadPage(ServerConfig.firmwareConfigUrl(serverUrl));
         }
@@ -1451,9 +2085,10 @@ public class MainActivity extends Activity {
         // Barre du bas v9.8 : Accueil/Fichiers/MultiACE/Trancher/Plus.
         // Les écrans de Plus allument « Plus », la caméra plein
         // écran garde l'Accueil allumé (NavigationLogic).
-        activeNavIndex = NavigationLogic.navIndexForTab(tab);
+        activeNavIndex = NavigationLogic.navIndexForTab(tab, makerWorldMode);
         updateNavState();
-        dashboardScroll.setVisibility(tab == TAB_HOME ? View.VISIBLE : View.GONE);
+        dashboardScroll.setVisibility(tab == TAB_HOME || tab == TAB_PRINTER ? View.VISIBLE : View.GONE);
+        dashboardView.setPrinterMode(tab == TAB_PRINTER);
         screenView.setVisibility(tab == TAB_SCREEN ? View.VISIBLE : View.GONE);
         filesView.setVisibility(tab == TAB_FILES ? View.VISIBLE : View.GONE);
         aceScroll.setVisibility(tab == TAB_MULTIACE ? View.VISIBLE : View.GONE);
@@ -1496,17 +2131,18 @@ public class MainActivity extends Activity {
         }
         boolean homeVisible = activityResumed && currentTab == TAB_HOME
                 && serverUrl != null;
-        if (homeVisible) {
+        boolean printerVisible = activityResumed && currentTab == TAB_PRINTER
+                && serverUrl != null;
+        if (homeVisible || printerVisible) {
             startDashboardPolling();
-            startHomeCamera();
-            dashboardView.mirrorView().start();
             dashboardView.startTicker();
         } else {
             stopDashboardPolling();
-            stopHomeCamera();
-            dashboardView.mirrorView().stop();
             dashboardView.stopTicker();
         }
+        if (homeVisible) startHomeCamera(); else stopHomeCamera();
+        if (printerVisible) dashboardView.mirrorView().start();
+        else dashboardView.mirrorView().stop();
         if (activityResumed && currentTab == TAB_SCREEN && serverUrl != null) {
             screenView.start();
         } else {
@@ -1575,7 +2211,7 @@ public class MainActivity extends Activity {
 
     /** Bouton ↻ de l'en-tête : recharge le contenu de l'onglet courant. */
     private void refreshCurrent() {
-        if (currentTab == TAB_HOME) {
+        if (currentTab == TAB_HOME || currentTab == TAB_PRINTER) {
             // ↻ manuel : réarmer une tentative Tailscale si besoin.
             if (!tailscaleConnecting
                     && !TailscaleConnector.isTailscaleActive(this)) {
@@ -1585,8 +2221,8 @@ public class MainActivity extends Activity {
             interruptDashboardThreads();
             // ↻ recharge toujours le WebRTC de l'Accueil en premier,
             // y compris depuis le repli snapshot temporaire.
-            startHomeCamera(true);
-            dashboardView.mirrorView().retry();
+            if (currentTab == TAB_HOME) startHomeCamera(true);
+            if (currentTab == TAB_PRINTER) dashboardView.mirrorView().retry();
         } else if (currentTab == TAB_SCREEN) {
             screenView.retry();
         } else if (currentTab == TAB_FILES) {
@@ -1624,7 +2260,18 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Pages imprimante uniquement (MultiACE web, caméra, firmware). */
     private void loadPage(String url) {
+        cancelMakerWorldRetry();
+        makerWorldMode = false;
+        makerWorldUrl = null;
+        if (webView != null) {
+            if (printerUserAgent != null) {
+                webView.getSettings().setUserAgentString(printerUserAgent);
+            }
+            webView.getSettings().setCacheMode(
+                    WebSettings.LOAD_DEFAULT);
+        }
         currentUrl = url;
         hideError();
         webView.setVisibility(View.VISIBLE);
@@ -1632,12 +2279,17 @@ public class MainActivity extends Activity {
     }
 
     private void reload() {
-        if (currentTab == TAB_HOME || currentTab == TAB_SCREEN) {
+        if (currentTab == TAB_HOME || currentTab == TAB_PRINTER || currentTab == TAB_SCREEN) {
             refreshCurrent();
             return;
         }
         hideError();
-        if (webView.getUrl() == null || mainFrameFailed) {
+        if (makerWorldMode && makerWorldUrl != null) {
+            cancelMakerWorldRetry();
+            modelRetryAttempts = 0;
+            webView.setVisibility(View.VISIBLE);
+            webView.loadUrl(makerWorldUrl);
+        } else if (webView.getUrl() == null || mainFrameFailed) {
             // Réessayer recharge la page visée (accueil ou caméra), pas
             // systématiquement l'accueil.
             webView.loadUrl(currentUrl == null ? serverUrl : currentUrl);
@@ -2025,8 +2677,9 @@ public class MainActivity extends Activity {
             return;
         }
         if (status.filename.equals(metadataFilename)
-                && metadataEstimatedSeconds > 0) {
+                && metadataEstimatedSeconds > 0 && metadataThumbnailTried) {
             status.estimatedTimeSeconds = metadataEstimatedSeconds;
+            postPrintThumbnail(status.filename);
             return;
         }
         long now = System.currentTimeMillis();
@@ -2038,7 +2691,19 @@ public class MainActivity extends Activity {
             String json = httpGetText(ServerConfig.fileMetadataUrl(
                     serverUrl, status.filename), true);
             double estimated = PrinterStatus.parseEstimatedTimeJson(json);
+            FilesParser.Metadata metadata = null;
+            try { metadata = FilesParser.parseMetadata(json, status.filename); } catch (Exception ignored) { }
+            metadataThumbnail = null; metadataThumbnailTried = true;
+            if (metadata != null && !metadata.thumbnailPath.isEmpty()) {
+                try {
+                    byte[] bytes = httpGetBytes(ServerConfig.originOf(serverUrl)
+                            + "/server/files/gcodes/"
+                            + Uri.encode(metadata.thumbnailPath, "/"), true);
+                    metadataThumbnail = decodeSampled(bytes, 700, 700);
+                } catch (Exception ignored) { }
+            }
             metadataFilename = status.filename;
+            postPrintThumbnail(status.filename);
             metadataEstimatedSeconds = estimated;
             metadataRetryAtMillis = estimated > 0 ? 0 : now + 60000;
             if (estimated > 0) {
@@ -2048,7 +2713,16 @@ public class MainActivity extends Activity {
             metadataFilename = status.filename;
             metadataEstimatedSeconds = -1;
             metadataRetryAtMillis = now + 60000;
+            metadataThumbnailTried = true;
+            postPrintThumbnail(status.filename);
         }
+    }
+
+    private void postPrintThumbnail(final String filename) {
+        final android.graphics.Bitmap bitmap = metadataThumbnail;
+        runOnUiThread(new Runnable() { @Override public void run() {
+            if (dashboardView != null) dashboardView.setPrintThumbnail(filename, bitmap);
+        }});
     }
 
     private void postStatus(final int generation, final PrinterStatus status) {
@@ -3438,6 +4112,8 @@ public class MainActivity extends Activity {
         metadataFilename = null;
         metadataEstimatedSeconds = -1;
         metadataRetryAtMillis = 0;
+        metadataThumbnail = null;
+        metadataThumbnailTried = false;
         // Nouveau profil : session caméra coupée et réarmée, le
         // WebRTC de la nouvelle imprimante repart en premier.
         stopHomeCamera();
@@ -3992,12 +4668,12 @@ public class MainActivity extends Activity {
 
     /**
      * Téléchargement déclenché par l'utilisateur sur la page
-     * officielle MakerWorld : le fichier est récupéré avec les
+     * officielle MakerWorld : récupéré avec les
      * cookies de session de la WebView uniquement, puis rangé dans
      * la bibliothèque. Aucune API non officielle, aucun mot de
      * passe lu ni stocké.
      */
-    private void downloadMakerWorldFile(final String url,
+    private void downloadModelFile(final String url,
                                         final String userAgent,
                                         final String contentDisposition,
                                         final String mimeType) {
@@ -4010,13 +4686,15 @@ public class MainActivity extends Activity {
                 try {
                     String fileName = fileNameFromDownload(
                             url, contentDisposition);
-                    String safeName = MakerWorldLogic.safeFileName(
-                            fileName, ".3mf");
-                    if (!safeName.toLowerCase(java.util.Locale.ROOT)
-                            .endsWith(".3mf")) {
+                    String extension = MakerWorldLogic
+                            .modelDownloadExtension(fileName, mimeType, url);
+                    if (extension == null) {
                         throw new IllegalArgumentException(
-                                I18n.t("ce téléchargement n’est pas un .3mf"));
+                                I18n.t("ce téléchargement n’est ni un .3mf ")
+                                        + I18n.t("ni un .stl"));
                     }
+                    String safeName = MakerWorldLogic.safeFileName(
+                            fileName, extension);
                     HttpURLConnection connection = (HttpURLConnection)
                             new URL(url).openConnection();
                     connection.setConnectTimeout(10000);
@@ -4085,7 +4763,7 @@ public class MainActivity extends Activity {
                                             + I18n.t("Télécharger. Si la connexion ")
                                             + I18n.t("Google est refusée ici ou si un ")
                                             + I18n.t("anti-robot bloque, télécharge le ")
-                                            + I18n.t(".3mf dans ton navigateur puis ")
+                                            + I18n.t("fichier dans ton navigateur puis ")
                                             + I18n.t("importe-le ou partage-le vers ")
                                             + "U1 Home.")
                                     .setPositiveButton(I18n.t("Compris"), null)
@@ -4094,7 +4772,7 @@ public class MainActivity extends Activity {
                     }
                 });
             }
-        }, "multiace-makerworld-download").start();
+        }, "multiace-model-download").start();
     }
 
     private static String fileNameFromDownload(String url,
@@ -4127,7 +4805,7 @@ public class MainActivity extends Activity {
             }
         }
         String path = Uri.parse(url).getLastPathSegment();
-        return path == null || path.isEmpty() ? "modele-makerworld.3mf" : path;
+        return path == null || path.isEmpty() ? "modele.3mf" : path;
     }
 
     @Override
@@ -4175,7 +4853,11 @@ public class MainActivity extends Activity {
             return;
         }
         boolean webTab = currentTab == TAB_WEB;
-        if (webTab && makerWorldMode && webView != null
+        if (webTab && makerWorldMode && errorView != null
+                && errorView.getVisibility() == View.VISIBLE) {
+            hideError();
+            goMakerWorld();
+        } else if (webTab && makerWorldMode && webView != null
                 && !webView.canGoBack()) {
             hideError();
             goMakerWorld();

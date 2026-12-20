@@ -39,7 +39,7 @@ final class RemoteScreenView extends FrameLayout {
     private static final int COLOR_BG = Color.rgb(5, 6, 7);
     private static final int COLOR_TEXT = Color.rgb(242, 243, 245);
     private static final int COLOR_MUTED = Color.rgb(184, 189, 199);
-    private static final int COLOR_ACCENT = Color.rgb(47, 123, 255);
+    private static final int COLOR_ACCENT = Color.rgb(16, 185, 129); // vert emeraude
 
     /**
      * Cadence cible par défaut (onglet Écran) : ~5-6 images/s. Dans le
@@ -130,7 +130,7 @@ final class RemoteScreenView extends FrameLayout {
         firmwareButton = new Button(context);
         firmwareButton.setText(I18n.t("Ouvrir firmware-config"));
         firmwareButton.setAllCaps(false);
-        firmwareButton.setTextColor(Color.WHITE);
+        firmwareButton.setTextColor(Color.rgb(4, 32, 22));
         firmwareButton.setBackgroundColor(COLOR_ACCENT);
         firmwareButton.setPadding(dp(22), dp(10), dp(22), dp(10));
         firmwareButton.setOnClickListener(new OnClickListener() {

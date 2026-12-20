@@ -47,6 +47,16 @@ public final class I18nTest {
         check("EN tableau couleurs", colors.length > 0
                 && "White".equals(colors[0].toString()));
 
+        check("EN MakerWorld seulement + bouton projet + Mes bobines",
+                "Print a project".equals(I18n.t("Imprimer un projet"))
+                        && "My spools".equals(
+                                I18n.t("Mes bobines"))
+                        && "Quantity?".equals(I18n.t("Quantité ?"))
+                        && "I downloaded it: import the file".equals(
+                                I18n.t("J’ai téléchargé : importer le fichier"))
+                        && I18n.t("Récupère un modèle MakerWorld, ou importe un fichier.")
+                                .contains("MakerWorld"));
+
         // Mise à jour : asset FR ou EN selon la langue active.
         String json = "{\"tag_name\":\"v10.2\",\"name\":\"U1 Home v10.2\","
                 + "\"body\":\"notes\",\"html_url\":"

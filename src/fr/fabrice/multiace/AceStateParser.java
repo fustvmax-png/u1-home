@@ -52,6 +52,7 @@ final class AceStateParser {
         String sku = "";
         String source = "";            // rfid, override, derived, ...
         String spoolId = "";           // bobine liée (spool_binding), "" si aucune
+        String location = "";          // stock, feeder, etc. si connu
         double remainingPercent = Double.NaN; // 0..100, NaN inconnu
         double remainingGrams = Double.NaN;   // grammes, NaN inconnu
 
@@ -1078,6 +1079,133 @@ final class AceStateParser {
             }
         }
         return !text.isEmpty();
+    }
+
+
+    /** Inventaire complet MultiACE/tspool : root.spools + liaisons. */
+    static List<Slot> extractTspools(String json) {
+        List<Slot> out = new ArrayList<>();
+        if (json == null) return out;
+        try {
+            Map<String,Object> root = unwrap(asMap(MiniJson.parse(json)));
+            if (root == null) return out;
+            Map<String,Object> spools = asMap(root.get("spools"));
+            Map<String,Object> binding = asMap(root.get("spool_binding"));
+            java.util.Map<String,String> boundAt = new java.util.HashMap<>();
+            if (binding != null) for (Map.Entry<String,Object> e: binding.entrySet()) {
+                String id=String.valueOf(e.getValue()).trim();
+                if (id.endsWith(".0")) id=id.substring(0,id.length()-2);
+                if (!id.isEmpty() && !"null".equals(id)) boundAt.put(id,e.getKey());
+            }
+            if (spools != null) {
+                for (Map.Entry<String,Object> e: spools.entrySet()) {
+                    Map<String,Object> m=asMap(e.getValue()); if(m==null) continue;
+                    Slot slot=new Slot(); fillSpool(slot,m);
+                    slot.spoolId=e.getKey(); if(slot.sku.isEmpty()) slot.sku=e.getKey();
+                    String at=boundAt.get(e.getKey());
+                    if(at!=null){ String[] a=at.split("[_-]"); if(a.length>=2){slot.aceIndex=asInt(a[0],-1);slot.slotIndex=asInt(a[1],-1);} else slot.location=at; }
+                    if(slot.location.isEmpty()) slot.location=firstString(m,"location","storage","shelf","place");
+                    out.add(slot);
+                }
+            }
+            if(out.isEmpty()) collectTspools(root,out,0);
+            // Compléter identité/emplacement depuis ACE + livedata intégrés.
+            State state=parse(json);
+            for(Slot slot:out){
+                Slot ace=findSlot(state,slot.aceIndex,slot.slotIndex);
+                if(ace!=null){ if(slot.material.isEmpty())slot.material=ace.material; if(slot.color.isEmpty())slot.color=ace.color; if(slot.brand.isEmpty())slot.brand=ace.brand; if(slot.subtype.isEmpty())slot.subtype=ace.subtype; if(Double.isNaN(slot.remainingGrams))slot.remainingGrams=ace.remainingGrams; if(Double.isNaN(slot.remainingPercent))slot.remainingPercent=ace.remainingPercent; }
+                if(Double.isNaN(slot.remainingPercent)&&!Double.isNaN(slot.remainingGrams)) slot.remainingPercent=Math.min(100,Math.round(slot.remainingGrams/10.0));
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+    private static void fillSpool(Slot slot, Map<String,Object> map){
+        slot.material=firstString(map,"material","filament_type","type","filament");
+        slot.color=normalizeColor(firstString(map,"color","colour","color_hex","hex","color_code"));
+        slot.brand=firstString(map,"brand","vendor","manufacturer","filament_vendor");
+        slot.subtype=firstString(map,"subtype","sub_type","sub","name","label","filament_name","color_name");
+        slot.sku=firstString(map,"sku","id","spool_id","uid","code");
+        slot.aceIndex=asInt(firstPresent(map,"ace","ace_index","mmu"),-1);
+        slot.slotIndex=asInt(firstPresent(map,"slot","slot_index","lane"),-1);
+        slot.remainingGrams=asDouble(firstPresent(map,"remaining_g","weight_g","remaining_grams","grams","remaining_weight","weight"),Double.NaN);
+        slot.remainingPercent=asDouble(firstPresent(map,"pct","percent","remaining_percent","fill_percent","remaining_pct"),Double.NaN);
+        slot.location=firstString(map,"location","storage","shelf","place");
+    }
+
+    private static void collectTspools(Object value, List<Slot> out,
+                                       int depth) {
+        if (depth > 6 || value == null) return;
+        Map<String, Object> map = asMap(value);
+        if (map != null) {
+            for (Map.Entry<String, Object> e : map.entrySet()) {
+                String key = e.getKey().toLowerCase(Locale.ROOT);
+                if (key.equals("tspool") || key.equals("tspools")
+                        || key.equals("spool_library")
+                        || key.equals("spool_inventory")) {
+                    addSpoolItems(e.getValue(), out);
+                } else {
+                    collectTspools(e.getValue(), out, depth + 1);
+                }
+            }
+            return;
+        }
+        List<Object> list = asList(value);
+        if (list != null) {
+            for (Object item : list) collectTspools(item, out, depth + 1);
+        }
+    }
+
+    private static void addSpoolItems(Object value, List<Slot> out) {
+        List<Object> list = asList(value);
+        if (list != null) {
+            for (Object item : list) addSpoolItem(asMap(item), out);
+            return;
+        }
+        Map<String, Object> map = asMap(value);
+        if (map != null) {
+            // Map id -> bobine, ou une seule bobine.
+            boolean looksSpool = firstPresent(map, "material", "color",
+                    "colour", "filament", "weight_g", "remaining_g") != null;
+            if (looksSpool) {
+                addSpoolItem(map, out);
+            } else {
+                for (Object item : map.values()) {
+                    addSpoolItem(asMap(item), out);
+                }
+            }
+        }
+    }
+
+    private static void addSpoolItem(Map<String, Object> map,
+                                     List<Slot> out) {
+        if (map == null) return;
+        Slot slot = new Slot(); fillSpool(slot,map);
+        if (!slot.material.isEmpty() || !slot.color.isEmpty() || !slot.subtype.isEmpty()) out.add(slot);
+    }
+
+    /** Poids orca/spools documente : slot-A-S -> weight_g/pct/sub. */
+    static void mergeOrcaSpoolWeights(List<Slot> slots, String json) {
+        if (json == null) return;
+        try {
+            Map<String, Object> root = asMap(MiniJson.parse(json));
+            Map<String, Object> spools = root == null ? null
+                    : asMap(root.get("spools"));
+            if (spools == null) return;
+            for (Slot slot : slots) {
+                if (slot.aceIndex < 0 || slot.slotIndex < 0) continue;
+                Map<String, Object> item = asMap(spools.get(
+                        "slot-" + slot.aceIndex + "-" + slot.slotIndex));
+                if (item == null) continue;
+                double grams = asDouble(item.get("weight_g"), Double.NaN);
+                double pct = asDouble(item.get("pct"), Double.NaN);
+                if (!Double.isNaN(grams)) slot.remainingGrams = grams;
+                if (!Double.isNaN(pct)) slot.remainingPercent = pct;
+                String sub = asString(item.get("sub"), "");
+                if (slot.subtype.isEmpty() && !sub.isEmpty()) {
+                    slot.subtype = sub;
+                }
+            }
+        } catch (Exception ignored) { }
     }
 
     // ------------------------------------------------------ Aides MiniJson

@@ -80,12 +80,12 @@ public final class ToolheadDrawingTest {
     }
 
     private static void activeHead() {
-        check("active orange", ToolheadDrawingLogic.cardStrokeColor(true)
-                == ToolheadDrawingLogic.ACTIVE_ORANGE);
+        check("active emeraude", ToolheadDrawingLogic.cardStrokeColor(true)
+                == ToolheadDrawingLogic.ACTIVE_EMERALD);
         check("inactive discret", ToolheadDrawingLogic.cardStrokeColor(false)
                 == ToolheadDrawingLogic.INACTIVE_BORDER);
-        check("orange maquette", ToolheadDrawingLogic.ACTIVE_ORANGE
-                == 0xFFFF8A3D);
+        check("emeraude tete active", ToolheadDrawingLogic.ACTIVE_EMERALD
+                == 0xFF10B981);
     }
 
     private static void materialLine() {

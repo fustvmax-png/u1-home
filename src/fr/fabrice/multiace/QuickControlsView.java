@@ -58,8 +58,8 @@ final class QuickControlsView extends LinearLayout {
     private static final int COLOR_BORDER = Color.rgb(38, 42, 52);
     private static final int COLOR_TEXT = Color.rgb(242, 243, 245);
     private static final int COLOR_MUTED = Color.rgb(160, 166, 178);
-    private static final int COLOR_BLUE = Color.rgb(47, 123, 255);
-    private static final int COLOR_ORANGE = Color.rgb(255, 138, 61);
+    private static final int COLOR_EMERALD = Color.rgb(16, 185, 129); // vert emeraude
+    private static final int COLOR_WARNING = Color.rgb(255, 138, 61);
 
     private static final long POLL_PERIOD_MS = 3000;
 
@@ -192,8 +192,8 @@ final class QuickControlsView extends LinearLayout {
             actions.addView(offButton, new LayoutParams(
                     0, LayoutParams.WRAP_CONTENT, 1f));
             sendButton = smallButton(I18n.t("Envoyer"));
-            sendButton.setBackground(rounded(COLOR_BLUE, 12));
-            sendButton.setTextColor(Color.WHITE);
+            sendButton.setBackground(rounded(COLOR_EMERALD, 12));
+            sendButton.setTextColor(Color.rgb(4, 32, 22));
             sendButton.setOnClickListener(new OnClickListener() {
                 @Override public void onClick(View v) {
                     confirmHeater(HeaterControl.this);
@@ -251,7 +251,7 @@ final class QuickControlsView extends LinearLayout {
         void refreshTexts() {
             targetText.setText(pendingTarget < 0 ? "— °C"
                     : pendingTarget + " °C" + (dirty ? " *" : ""));
-            targetText.setTextColor(dirty ? COLOR_ORANGE : COLOR_TEXT);
+            targetText.setTextColor(dirty ? COLOR_WARNING : COLOR_TEXT);
         }
 
         void refreshEnabled() {
@@ -285,7 +285,7 @@ final class QuickControlsView extends LinearLayout {
         setBackgroundColor(COLOR_BG);
 
         bannerText = new TextView(context);
-        bannerText.setTextColor(COLOR_ORANGE);
+        bannerText.setTextColor(COLOR_WARNING);
         bannerText.setTextSize(13);
         bannerText.setVisibility(GONE);
         bannerText.setPadding(dp(2), 0, dp(2), dp(8));
@@ -364,7 +364,7 @@ final class QuickControlsView extends LinearLayout {
         card.setOnClickListener(onClick);
         ImageView icon = new ImageView(getContext());
         icon.setImageResource(iconRes);
-        icon.setColorFilter(COLOR_BLUE);
+        icon.setColorFilter(COLOR_EMERALD);
         card.addView(icon, new LayoutParams(dp(30), dp(30)));
         TextView labelText = new TextView(getContext());
         labelText.setText(label);
@@ -972,8 +972,8 @@ final class QuickControlsView extends LinearLayout {
         SeekBar slider = new SeekBar(getContext());
         slider.setMax(100);
         slider.setContentDescription(fan.label);
-        slider.setProgressTintList(ColorStateList.valueOf(COLOR_BLUE));
-        slider.setThumbTintList(ColorStateList.valueOf(COLOR_BLUE));
+        slider.setProgressTintList(ColorStateList.valueOf(COLOR_EMERALD));
+        slider.setThumbTintList(ColorStateList.valueOf(COLOR_EMERALD));
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar,
                                                     int progress,

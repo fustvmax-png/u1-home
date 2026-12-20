@@ -23,9 +23,9 @@ import java.util.List;
  * est dessinée en couleur pleine et fidèle, flasques sombres et
  * stries de filament. Aucun mélange avec les couleurs d'exemple de
  * la photo (défaut v7.4 : voile semi-transparent). Étiquette
- * T/matériau ; halo orange + « En action » uniquement sur la
+ * T/matériau ; halo emeraude + « En action » uniquement sur la
  * bobine de la tête active pendant une impression. Les autres
- * bobines chargées gardent leur badge T, sans cadre orange.
+ * bobines chargées gardent leur badge T, sans cadre emeraude.
  * Toucher une bobine -> Listener.onSpoolTap.
  */
 final class AcePhotoView extends View {
@@ -34,7 +34,7 @@ final class AcePhotoView extends View {
         void onSpoolTap(int slotIndex);
     }
 
-    private static final int COLOR_ORANGE = Color.rgb(255, 138, 61);
+    private static final int COLOR_EMERALD = Color.rgb(16, 185, 129); // vert emeraude
 
     private static Bitmap photoBitmap;
 
@@ -126,11 +126,11 @@ final class AcePhotoView extends View {
                     AcePhotoLogic.BAY_BOTTOM * h);
             paint.setShader(null);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.argb(64, 255, 138, 61));
+            paint.setColor(Color.argb(64, 16, 185, 129));
             canvas.drawRoundRect(bay, 8 * density, 8 * density, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(3 * density);
-            paint.setColor(COLOR_ORANGE);
+            paint.setColor(COLOR_EMERALD);
             canvas.drawRoundRect(bay, 8 * density, 8 * density, paint);
             paint.setStyle(Paint.Style.FILL);
         }
@@ -280,7 +280,7 @@ final class AcePhotoView extends View {
             paint.setShader(null);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(3 * density);
-            paint.setColor(COLOR_ORANGE);
+            paint.setColor(COLOR_EMERALD);
             canvas.drawRoundRect(new RectF(left - 4 * density,
                             top - 9 * density, right + 4 * density,
                             bottom + 4 * density),
@@ -288,36 +288,65 @@ final class AcePhotoView extends View {
             paint.setStyle(Paint.Style.FILL);
         }
 
-        String label = AcePhotoLogic.spoolLabel(i + displayBase,
-                slot.material, slot.isEmpty(), headFedBySlot[i], unknown,
-                slot.remainingPercent, slot.remainingGrams);
-        textPaint.setTypeface(Typeface.DEFAULT_BOLD);
-        textPaint.setTextSize(12.5f * density);
-        float textWidth = textPaint.measureText(label);
-        float chipW = textWidth + 16 * density;
-        float chipH = 22 * density;
-        float chipLeft = Math.max(2 * density,
-                Math.min(w - chipW - 2 * density, cx - chipW / 2f));
+        // Etiquettes courtes separees, deux lignes dans le
+        // compartiment : jamais de chevauchement voisin.
+        String line1 = (headFedBySlot[i] >= 0
+                ? "T" + (headFedBySlot[i] + 1)
+                : String.valueOf(i + displayBase))
+                + (slot.isEmpty() ? I18n.t(" · Vide")
+                        : slot.material == null || slot.material.isEmpty()
+                                ? "" : " · " + slot.material);
+        String quantity = slot.isEmpty() ? ""
+                : AcePhotoLogic.quantityDetail(slot.remainingPercent,
+                        slot.remainingGrams);
+        String line2 = !quantity.isEmpty() ? quantity
+                : unknown ? I18n.t("Couleur ?") : "";
+        float bayLeft = AcePhotoLogic.BAY_LEFT[i] * w;
+        float bayRight = AcePhotoLogic.BAY_RIGHT[i] * w;
+        float chipW = bayRight - bayLeft - 6 * density;
+        float chipH = (line2.isEmpty() ? 22 : 36) * density;
+        float chipLeft = bayLeft + 3 * density;
         float chipTop = bottom + 6 * density;
-        paint.setColor(active ? Color.argb(235, 120, 62, 14)
+        paint.setColor(active ? Color.argb(235, 6, 60, 44)
                 : loaded ? Color.argb(215, 28, 34, 44)
                 : Color.argb(215, 13, 16, 22));
         canvas.drawRoundRect(new RectF(chipLeft, chipTop,
                         chipLeft + chipW, chipTop + chipH),
-                chipH / 2f, chipH / 2f, paint);
+                10 * density, 10 * density, paint);
         if (active) {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1.5f * density);
-            paint.setColor(COLOR_ORANGE);
+            paint.setColor(COLOR_EMERALD);
             canvas.drawRoundRect(new RectF(chipLeft, chipTop,
                             chipLeft + chipW, chipTop + chipH),
-                    chipH / 2f, chipH / 2f, paint);
+                    10 * density, 10 * density, paint);
             paint.setStyle(Paint.Style.FILL);
         }
-        textPaint.setColor(Color.WHITE);
+        textPaint.setTypeface(Typeface.DEFAULT_BOLD);
         textPaint.setTextAlign(Paint.Align.CENTER);
-        canvas.drawText(label, chipLeft + chipW / 2f,
-                chipTop + chipH / 2f + 4.5f * density, textPaint);
+        textPaint.setColor(Color.WHITE);
+        float size1 = 12 * density;
+        textPaint.setTextSize(size1);
+        while (size1 > 9 * density
+                && textPaint.measureText(line1) > chipW - 8 * density) {
+            size1 -= 0.5f * density;
+            textPaint.setTextSize(size1);
+        }
+        canvas.drawText(line1, chipLeft + chipW / 2f,
+                chipTop + (line2.isEmpty() ? chipH / 2f + 4 * density
+                        : 15 * density), textPaint);
+        if (!line2.isEmpty()) {
+            float size2 = 11.5f * density;
+            textPaint.setTextSize(size2);
+            textPaint.setColor(Color.rgb(110, 231, 183));
+            while (size2 > 9 * density && textPaint.measureText(line2)
+                    > chipW - 8 * density) {
+                size2 -= 0.5f * density;
+                textPaint.setTextSize(size2);
+            }
+            canvas.drawText(line2, chipLeft + chipW / 2f,
+                    chipTop + 30 * density, textPaint);
+        }
 
         if (active) {
             String action = I18n.t("En action");
@@ -328,10 +357,10 @@ final class AcePhotoView extends View {
                     Math.min(w - aw - 2 * density, cx - aw / 2f));
             float aTop = Math.max(2 * density,
                     AcePhotoLogic.BAY_TOP * h - ah - 4 * density);
-            paint.setColor(COLOR_ORANGE);
+            paint.setColor(COLOR_EMERALD);
             canvas.drawRoundRect(new RectF(aLeft, aTop, aLeft + aw,
                             aTop + ah), ah / 2f, ah / 2f, paint);
-            textPaint.setColor(Color.rgb(30, 18, 4));
+            textPaint.setColor(Color.rgb(4, 32, 22));
             canvas.drawText(action, aLeft + aw / 2f,
                     aTop + ah / 2f + 4 * density, textPaint);
         }

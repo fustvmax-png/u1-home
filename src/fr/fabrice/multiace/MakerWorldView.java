@@ -49,20 +49,22 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Écran « MakerWorld → U1 » (v8.0, menu Plus), en 3 étapes :
- * 1 Récupérer (page MakerWorld officielle, import, partage),
+ * Écran Trancher (MakerWorld → U1), en 3 étapes :
+ * 1 Récupérer (page officielle MakerWorld, import, partage),
  * 2 Convertir (profil auteur gardé, machine U1, mapping couleurs),
  * 3 Trancher et imprimer (slicer U1 compagnon, retour G-code,
  * envoi Moonraker confirmé).
  *
- * Aucune API MakerWorld non officielle, aucun mot de passe Bambu
- * saisi ni stocké par l'application : la connexion se fait sur la
- * page officielle, dans la WebView, par l'utilisateur lui-même.
+ * Aucune API non officielle, aucun mot de passe saisi ni stocké
+ * par l'application : la connexion se fait sur la page officielle,
+ * dans la WebView, par l'utilisateur lui-même.
  */
 final class MakerWorldView extends ScrollView {
 
     interface Listener {
         void onOpenMakerWorld(String url);
+        /** Importer le dernier .3mf/.stl téléchargé (générique). */
+        void onImportLatestDownload();
         void onImportFile(boolean gcode);
         void onOpenWebMultiAce();
         void onPrintStarted(String filename);
@@ -81,12 +83,16 @@ final class MakerWorldView extends ScrollView {
     private static final int COLOR_BORDER = Color.rgb(38, 42, 52);
     private static final int COLOR_TEXT = Color.rgb(242, 243, 245);
     private static final int COLOR_MUTED = Color.rgb(160, 166, 178);
-    private static final int COLOR_ORANGE = Color.rgb(255, 138, 61);
-    private static final int COLOR_GREEN = Color.rgb(46, 204, 113);
+    private static final int COLOR_EMERALD = Color.rgb(16, 185, 129); // vert emeraude
+    private static final int COLOR_WARNING = Color.rgb(255, 138, 61); // avertissement seulement
+    private static final int COLOR_GREEN = Color.rgb(16, 185, 129);
     private static final int COLOR_RED = Color.rgb(255, 107, 107);
 
     private final LinearLayout content;
     private final EditText linkInput;
+    private final TextView sourceHelp;
+    private final Button openSourceButton;
+    private final Button importDownloadButton;
     private final LinearLayout libraryBox;
     private final TextView statusText;
     private final LinearLayout detailBox;
@@ -204,8 +210,8 @@ final class MakerWorldView extends ScrollView {
         title.setTextSize(20);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         content.addView(title);
-        TextView intro = muted(I18n.t("Récupère un modèle MakerWorld avec le profil ")
-                + I18n.t("de l’auteur, convertis-le pour ta U1, tranche-le sur le ")
+        TextView intro = muted(I18n.t("Récupère un modèle MakerWorld, ")
+                + I18n.t("convertis-le pour ta U1, tranche-le sur le ")
                 + I18n.t("téléphone et imprime depuis l’application."));
         intro.setPadding(0, dp(4), 0, dp(6));
         content.addView(intro);
@@ -213,13 +219,15 @@ final class MakerWorldView extends ScrollView {
         // ---- Étape 1 : Récupérer
         LinearLayout step1 = card();
         step1.addView(sectionTitle(I18n.t("1 · Récupérer le modèle")));
-        step1.addView(muted(I18n.t("Colle le lien du modèle MakerWorld, puis ")
+        sourceHelp = muted(I18n.t("Colle le lien du modèle MakerWorld, puis ")
                 + I18n.t("« Ouvrir MakerWorld » : tu te connectes toi-même sur la ")
                 + I18n.t("page officielle (l’application ne voit ni ne garde ton ")
                 + I18n.t("mot de passe), tu choisis le profil de l’auteur et tu ")
                 + I18n.t("touches Télécharger. Le fichier .3mf arrivera tout seul ")
                 + I18n.t("dans la bibliothèque ci-dessous. Un compte MakerWorld est ")
-                + I18n.t("demandé par le site pour télécharger un profil.")));
+                + I18n.t("demandé par le site pour télécharger un profil."));
+        sourceHelp.setPadding(0, dp(10), 0, 0);
+        step1.addView(sourceHelp);
         linkInput = new EditText(context);
         linkInput.setHint("https://makerworld.com/fr/models/…");
         linkInput.setTextColor(COLOR_TEXT);
@@ -228,11 +236,23 @@ final class MakerWorldView extends ScrollView {
         LinearLayout.LayoutParams linkParams = matchWrap();
         linkParams.topMargin = dp(10);
         step1.addView(linkInput, linkParams);
-        Button openButton = primaryButton(I18n.t("Ouvrir MakerWorld"));
-        openButton.setOnClickListener(new OnClickListener() {
+        openSourceButton = primaryButton(I18n.t("Ouvrir MakerWorld"));
+        openSourceButton.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) { openMakerWorld(); }
         });
-        step1.addView(openButton, topMargin(matchWrap(), 10));
+        step1.addView(openSourceButton, topMargin(matchWrap(), 10));
+        // Import generique du dernier telechargement (navigateur,
+        // partage...) : garde sans mention d'un autre site.
+        importDownloadButton = secondaryButton(
+                I18n.t("J’ai téléchargé : importer le fichier"));
+        importDownloadButton.setOnClickListener(new OnClickListener() {
+            @Override public void onClick(View v) {
+                if (listener != null) {
+                    listener.onImportLatestDownload();
+                }
+            }
+        });
+        step1.addView(importDownloadButton, topMargin(matchWrap(), 8));
         Button importButton = secondaryButton(
                 I18n.t("Importer un fichier .3mf ou .stl du téléphone"));
         importButton.setOnClickListener(new OnClickListener() {
@@ -243,8 +263,8 @@ final class MakerWorldView extends ScrollView {
             }
         });
         step1.addView(importButton, topMargin(matchWrap(), 8));
-        step1.addView(paddedMuted(I18n.t("Tu peux aussi partager un .3mf depuis ")
-                + I18n.t("Bambu Handy ou ton navigateur vers U1 Home.")));
+        step1.addView(paddedMuted(I18n.t("Tu peux aussi partager un .3mf ou ")
+                + I18n.t("un .stl depuis ton navigateur vers U1 Home.")));
         addCard(step1);
 
         // ---- Bibliothèque
@@ -361,7 +381,7 @@ final class MakerWorldView extends ScrollView {
         });
         if (models.isEmpty()) {
             libraryBox.addView(paddedMuted(I18n.t("Aucun modèle pour l’instant. ")
-                    + I18n.t("Récupère un .3mf MakerWorld ou importe un fichier.")));
+                    + I18n.t("Récupère un modèle MakerWorld, ou importe un fichier.")));
         }
         for (final File file : models) {
             LinearLayout row = new LinearLayout(getContext());
@@ -374,7 +394,7 @@ final class MakerWorldView extends ScrollView {
             boolean isSelected = selected != null
                     && file.getAbsolutePath().equals(selected.getAbsolutePath());
             name.setText((isSelected ? "● " : "") + file.getName());
-            name.setTextColor(isSelected ? COLOR_ORANGE : COLOR_TEXT);
+            name.setTextColor(isSelected ? COLOR_EMERALD : COLOR_TEXT);
             name.setTextSize(14);
             name.setTypeface(isSelected
                     ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
@@ -855,7 +875,7 @@ final class MakerWorldView extends ScrollView {
             TextView warn = paddedMuted(I18n.t("Le moteur embarqué ne démarre ")
                     + I18n.t("pas sur ce téléphone (arm64 requis). Utilise le ")
                     + "slicer externe ci-dessous.");
-            warn.setTextColor(COLOR_ORANGE);
+            warn.setTextColor(COLOR_WARNING);
             step3.addView(warn);
         }
         Button external = secondaryButton(
@@ -1388,13 +1408,13 @@ final class MakerWorldView extends ScrollView {
             String chosen = ColorAssignmentLogic.chosenColor(
                     plannedAt(false, i), heads[head]);
             palette[i] = chosen.isEmpty()
-                    ? modelSourcePalette()[i]
+                    ? projectPalette()[i]
                     : ProjectImageLogic.parseRgb(chosen);
         }
         return palette;
     }
 
-    private int[] modelSourcePalette() {
+    private int[] projectPalette() {
         if (selectedSummary == null) {
             return new int[0];
         }
@@ -1920,10 +1940,10 @@ final class MakerWorldView extends ScrollView {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(10), dp(8), dp(10), dp(8));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.rgb(31, 41, 55));
+        bg.setColor(Color.rgb(18, 38, 31));
         bg.setCornerRadius(dp(10));
         bg.setStroke(dp(selected ? 2 : 1),
-                selected ? COLOR_ORANGE : COLOR_BORDER);
+                selected ? COLOR_EMERALD : COLOR_BORDER);
         row.setBackground(bg);
         return row;
     }
@@ -2014,7 +2034,7 @@ final class MakerWorldView extends ScrollView {
                 ? I18n.t("STL : une couleur, sur T1. Choisis ta bobine.")
                 : I18n.t("Couleurs du plateau choisi. ")
                         + I18n.t("Choisis ta bobine pour chacune.")));
-        int[] effectivePalette = modelSourcePalette();
+        int[] effectivePalette = projectPalette();
         box.addView(projectImagePair(selectedPlateThumbnail(),
                 effectivePalette, modelChosenPalette()));
         ColorAssignmentLogic.HeadSpool[] heads = headSpools();
@@ -2093,7 +2113,7 @@ final class MakerWorldView extends ScrollView {
         if (selectedPlate >= 0 && plateColorCount > 4) {
             TextView warn = paddedMuted(
                     I18n.t("Choisis une bobine ACE pour chaque couleur."));
-            warn.setTextColor(COLOR_ORANGE);
+            warn.setTextColor(COLOR_WARNING);
             box.addView(warn);
         }
         if (converted && !perPlateMode(selectedSummary)
@@ -2106,7 +2126,7 @@ final class MakerWorldView extends ScrollView {
                     + I18n.t("d'abord le modèle avec ces têtes, puis ")
                     + I18n.t("tranchera. Pour le slicer externe, reconvertis ")
                     + I18n.t("d'abord (étape 2)."));
-            note.setTextColor(COLOR_ORANGE);
+            note.setTextColor(COLOR_WARNING);
             box.addView(note);
         }
         return box;
@@ -2342,7 +2362,7 @@ final class MakerWorldView extends ScrollView {
             warnText.setTextColor(planned == null
                     && ColorAssignmentLogic.warningFor(modelType, spool)
                     == ColorAssignmentLogic.Warning.UNKNOWN
-                    ? COLOR_MUTED : COLOR_ORANGE);
+                    ? COLOR_MUTED : COLOR_WARNING);
             texts.addView(warnText);
         }
         if (proposed != null && !proposed.isEmpty()) {
@@ -2362,7 +2382,7 @@ final class MakerWorldView extends ScrollView {
         chosen.setGravity(Gravity.CENTER);
         chosen.setPadding(dp(6), dp(6), dp(6), dp(6));
         GradientDrawable chosenBg = new GradientDrawable();
-        chosenBg.setColor(Color.rgb(31, 41, 55));
+        chosenBg.setColor(Color.rgb(18, 38, 31));
         chosenBg.setCornerRadius(dp(10));
         chosenBg.setStroke(dp(1), COLOR_BORDER);
         chosen.setBackground(chosenBg);
@@ -2727,7 +2747,7 @@ final class MakerWorldView extends ScrollView {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(8), dp(10), dp(8), dp(10));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.rgb(31, 41, 55));
+        bg.setColor(Color.rgb(18, 38, 31));
         bg.setCornerRadius(dp(10));
         bg.setStroke(dp(1), COLOR_BORDER);
         row.setBackground(bg);
@@ -2796,7 +2816,7 @@ final class MakerWorldView extends ScrollView {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(8), dp(10), dp(8), dp(10));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.rgb(31, 41, 55));
+        bg.setColor(Color.rgb(18, 38, 31));
         bg.setCornerRadius(dp(10));
         bg.setStroke(dp(1), COLOR_BORDER);
         row.setBackground(bg);
@@ -3607,7 +3627,7 @@ final class MakerWorldView extends ScrollView {
                         + I18n.t("4 filaments : envoie-le en attente puis prépare ")
                         + I18n.t("l’assignation des bobines dans la page web ")
                         + I18n.t("MultiACE (preflight) avant de lancer."));
-                warn.setTextColor(COLOR_ORANGE);
+                warn.setTextColor(COLOR_WARNING);
                 step3.addView(warn);
             }
         }
@@ -4170,7 +4190,7 @@ final class MakerWorldView extends ScrollView {
     private void setStatus(String text) {
         statusText.setText(text == null ? "" : text);
         statusText.setTextColor(text != null && !text.isEmpty()
-                ? COLOR_ORANGE : COLOR_MUTED);
+                ? COLOR_WARNING : COLOR_MUTED);
     }
 
     /** Aperçu seulement sur demande, échantillonné, OOM rattrapé. */
@@ -4315,7 +4335,7 @@ final class MakerWorldView extends ScrollView {
         button.setTextColor(Color.BLACK);
         button.setTypeface(Typeface.DEFAULT_BOLD);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(COLOR_ORANGE);
+        bg.setColor(COLOR_EMERALD);
         bg.setCornerRadius(dp(10));
         button.setBackground(bg);
         button.setPadding(dp(14), dp(10), dp(14), dp(10));
@@ -4328,7 +4348,7 @@ final class MakerWorldView extends ScrollView {
         button.setAllCaps(false);
         button.setTextColor(COLOR_TEXT);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.rgb(31, 41, 55));
+        bg.setColor(Color.rgb(18, 38, 31));
         bg.setCornerRadius(dp(10));
         bg.setStroke(dp(1), COLOR_BORDER);
         button.setBackground(bg);

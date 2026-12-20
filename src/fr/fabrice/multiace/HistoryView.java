@@ -45,9 +45,9 @@ final class HistoryView extends LinearLayout {
     private static final int COLOR_CARD_BORDER = Color.rgb(38, 43, 53);
     private static final int COLOR_TEXT = Color.rgb(242, 243, 245);
     private static final int COLOR_MUTED = Color.rgb(160, 166, 178);
-    private static final int COLOR_BLUE = Color.rgb(47, 123, 255);
-    private static final int COLOR_GREEN = Color.rgb(46, 204, 113);
-    private static final int COLOR_ORANGE = Color.rgb(255, 138, 61);
+    private static final int COLOR_EMERALD = Color.rgb(16, 185, 129); // vert emeraude
+    private static final int COLOR_GREEN = Color.rgb(16, 185, 129);
+    private static final int COLOR_WARNING = Color.rgb(255, 138, 61);
     private static final int COLOR_RED = Color.rgb(220, 38, 38);
 
     private static final int MAX_HISTORY_BYTES = 2 * 1024 * 1024;
@@ -95,7 +95,7 @@ final class HistoryView extends LinearLayout {
         header.addView(title, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         Button refreshButton = new Button(context);
         refreshButton.setText(I18n.t("Actualiser"));
-        refreshButton.setTextColor(COLOR_BLUE);
+        refreshButton.setTextColor(COLOR_EMERALD);
         refreshButton.setTextSize(14);
         refreshButton.setAllCaps(false);
         refreshButton.setBackground(rounded(COLOR_CARD, 12, true));
@@ -151,10 +151,10 @@ final class HistoryView extends LinearLayout {
         errorLayout.addView(errorText);
         Button retryButton = new Button(context);
         retryButton.setText(I18n.t("Réessayer"));
-        retryButton.setTextColor(Color.WHITE);
+        retryButton.setTextColor(Color.rgb(4, 32, 22));
         retryButton.setTextSize(15);
         retryButton.setAllCaps(false);
-        retryButton.setBackground(rounded(COLOR_BLUE, 12, false));
+        retryButton.setBackground(rounded(COLOR_EMERALD, 12, false));
         retryButton.setPadding(dp(22), dp(10), dp(22), dp(10));
         retryButton.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View view) {
@@ -538,11 +538,11 @@ final class HistoryView extends LinearLayout {
         if ("cancelled".equals(normalized) || "canceled".equals(normalized)
                 || normalized.startsWith("klippy")
                 || "server_exit".equals(normalized)) {
-            return COLOR_ORANGE;
+            return COLOR_WARNING;
         }
         if ("in_progress".equals(normalized) || "printing".equals(normalized)
                 || "paused".equals(normalized)) {
-            return COLOR_BLUE;
+            return COLOR_EMERALD;
         }
         return COLOR_MUTED;
     }

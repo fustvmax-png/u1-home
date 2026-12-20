@@ -105,8 +105,8 @@ final class PlacementView extends View {
             boolean bad = collides(object) || PlacementLogic.outside(
                     object.minX + o[0], object.minY + o[1],
                     object.maxX + o[0], object.maxY + o[1]);
-            int[] palette = {Color.rgb(255, 138, 61),
-                    Color.rgb(80, 200, 255), Color.rgb(120, 230, 120),
+            int[] palette = {Color.rgb(16, 185, 129),
+                    Color.rgb(45, 212, 191), Color.rgb(120, 230, 120),
                     Color.rgb(255, 90, 90), Color.rgb(200, 160, 255),
                     Color.rgb(255, 220, 90)};
             int color = palette[index++ % palette.length];

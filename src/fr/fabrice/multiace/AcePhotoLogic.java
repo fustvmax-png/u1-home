@@ -132,12 +132,26 @@ final class AcePhotoLogic {
      * « En action » = bobine de la tête active pendant une
      * impression en cours seulement. Une bobine chargée sur une
      * autre tête garde son badge T, sans « En action » ni cadre
-     * orange fort (capture Fabrice : gris T1 et vert foncé T4
+     * emeraude fort (capture Fabrice : gris T1 et vert foncé T4
      * marqués en action alors que l'impression était verte seule).
      */
     static boolean inAction(int headFed, boolean printActive,
                             int activeHead) {
         return printActive && headFed >= 0 && headFed == activeHead;
+    }
+
+    /** Nom simple d'une bobine : marque + nom, sans PLA/En stock répétés. */
+    static String spoolName(String brand, String subtype, String material) {
+        String b = brand == null ? "" : brand.trim();
+        String n = subtype == null ? "" : subtype.trim();
+        if (!b.isEmpty() && !n.isEmpty()
+                && !n.toLowerCase(java.util.Locale.ROOT)
+                        .startsWith(b.toLowerCase(java.util.Locale.ROOT))) {
+            return b + " " + n;
+        }
+        if (!n.isEmpty()) return n;
+        if (!b.isEmpty()) return b;
+        return material == null ? "" : material.trim();
     }
 
     static String spoolLabel(int displaySlot, String material,
@@ -202,7 +216,8 @@ final class AcePhotoLogic {
             if (material != null && !material.isEmpty()) {
                 sb.append(" · ").append(material);
             }
-            String quantity = quantityLabel(remainingPercent,
+            // Stock visible (v10.6) : % ET grammes quand connus.
+            String quantity = quantityDetail(remainingPercent,
                     remainingGrams);
             if (!quantity.isEmpty()) {
                 sb.append(" · ").append(quantity);
@@ -448,7 +463,7 @@ final class AcePhotoLogic {
 
     /** Couleurs courantes proposées : nom FR + hex. */
     static final String[][] COLOR_CHOICES = {
-            {")Blanc", "#FFFFFF"}, {"Noir", "#1A1A1A"},
+            {"Blanc", "#FFFFFF"}, {"Noir", "#1A1A1A"},
             {"Gris", "#8A8D91"}, {"Rouge", "#E53935"},
             {"Orange", "#FB8C00"}, {"Jaune", "#FDD835"},
             {"Vert", "#43A047"}, {"Bleu", "#1E88E5"},

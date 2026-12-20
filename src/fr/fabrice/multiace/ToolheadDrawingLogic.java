@@ -15,8 +15,8 @@ final class ToolheadDrawingLogic {
 
     /** Tube neutre : couleur inconnue ou tête vide. */
     static final int NEUTRAL_TUBE = 0xFF78828E;
-    /** Contour + libellé de la tête active (maquette). */
-    static final int ACTIVE_ORANGE = 0xFFFF8A3D;
+    /** Contour + libelle de la tete active : vert emeraude. */
+    static final int ACTIVE_EMERALD = 0xFF10B981;
     /** Contour d'une carte inactive. */
     static final int INACTIVE_BORDER = 0xFF262A34;
 
@@ -66,9 +66,9 @@ final class ToolheadDrawingLogic {
         return spoolColor | 0xFF000000;
     }
 
-    /** Contour de carte : orange pour la tête active, discret sinon. */
+    /** Contour de carte : emeraude pour la tete active, discret sinon. */
     static int cardStrokeColor(boolean active) {
-        return active ? ACTIVE_ORANGE : INACTIVE_BORDER;
+        return active ? ACTIVE_EMERALD : INACTIVE_BORDER;
     }
 
     /**

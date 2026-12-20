@@ -3324,9 +3324,16 @@ public class MainActivity extends Activity {
 
     private void chooseBrand(final int head, final int action,
                              final String material) {
+        String[] brands = new String[ToolheadFilamentLogic.BRANDS.length];
+        for (int i = 0; i < brands.length; i++) {
+            String brand = ToolheadFilamentLogic.BRANDS[i];
+            brands[i] = "Cailab".equals(brand)
+                    && ("PLA".equals(material) || "PLA+".equals(material))
+                    ? brand + "  (~220 °C)" : brand;
+        }
         new AlertDialog.Builder(this)
                 .setTitle(I18n.t("Marque de la bobine"))
-                .setItems(ToolheadFilamentLogic.BRANDS,
+                .setItems(brands,
                         new android.content.DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     android.content.DialogInterface d, int which) {
@@ -3414,32 +3421,103 @@ public class MainActivity extends Activity {
     private void chooseColor(final int head, final int action,
                              final String material, final String brand,
                              final String subtype, final int grams) {
+        // Mode Têtes seulement (pas MultiACE, demande Fabrice du
+        // 2026-12-20) : une pastille de la vraie couleur en face de
+        // chaque nom, pour choisir sans deviner.
         CharSequence[] names = I18n.tArray(
                 ToolheadFilamentLogic.COLOR_NAMES);
-        String[] items = new String[names.length + 1];
-        for (int i = 0; i < names.length; i++) {
-            items[i] = names[i].toString();
-        }
-        items[names.length] = I18n.t("Couleur personnalisée…");
-        new AlertDialog.Builder(this)
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(8), dp(4), dp(8), dp(4));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(list, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        final AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(I18n.t("Couleur de la bobine"))
-                .setItems(items,
-                        new android.content.DialogInterface.OnClickListener() {
-                            @Override public void onClick(
-                                    android.content.DialogInterface d, int which) {
-                                if (which >= ToolheadFilamentLogic
-                                        .COLOR_HEX.length) {
-                                    chooseCustomColor(head, action, material,
-                                            brand, subtype, grams);
-                                    return;
-                                }
-                                finishSpoolChoice(head, action, material,
-                                        brand, subtype, grams,
-                                        ToolheadFilamentLogic.COLOR_HEX[which]);
-                            }
-                        })
+                .setView(scroll)
                 .setNegativeButton(I18n.t("Annuler"), null)
-                .show();
+                .create();
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(10), dp(16), dp(10));
+            row.setMinimumHeight(dp(56));
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.setContentDescription(names[i]);
+            View swatch = new View(this);
+            GradientDrawable dot = new GradientDrawable();
+            dot.setShape(GradientDrawable.OVAL);
+            dot.setColor(Color.parseColor(
+                    ToolheadFilamentLogic.COLOR_HEX[i]));
+            dot.setStroke(dp(2), Color.rgb(190, 196, 208));
+            swatch.setBackground(dot);
+            LinearLayout.LayoutParams swatchParams =
+                    new LinearLayout.LayoutParams(dp(30), dp(30));
+            swatchParams.rightMargin = dp(16);
+            row.addView(swatch, swatchParams);
+            TextView label = new TextView(this);
+            label.setText(names[i]);
+            label.setTextColor(COLOR_TEXT);
+            label.setTextSize(18);
+            row.addView(label, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    dialog.dismiss();
+                    finishSpoolChoice(head, action, material,
+                            brand, subtype, grams,
+                            ToolheadFilamentLogic.COLOR_HEX[index]);
+                }
+            });
+            list.addView(row, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        LinearLayout customRow = new LinearLayout(this);
+        customRow.setOrientation(LinearLayout.HORIZONTAL);
+        customRow.setGravity(Gravity.CENTER_VERTICAL);
+        customRow.setPadding(dp(16), dp(10), dp(16), dp(10));
+        customRow.setMinimumHeight(dp(56));
+        customRow.setClickable(true);
+        customRow.setFocusable(true);
+        View customSwatch = new View(this);
+        GradientDrawable rainbow = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Color.rgb(229, 57, 53),
+                        Color.rgb(253, 216, 53),
+                        Color.rgb(67, 209, 124),
+                        Color.rgb(30, 136, 229),
+                        Color.rgb(142, 36, 170)});
+        rainbow.setShape(GradientDrawable.OVAL);
+        rainbow.setStroke(dp(2), Color.rgb(190, 196, 208));
+        customSwatch.setBackground(rainbow);
+        LinearLayout.LayoutParams customParams =
+                new LinearLayout.LayoutParams(dp(30), dp(30));
+        customParams.rightMargin = dp(16);
+        customRow.addView(customSwatch, customParams);
+        TextView customLabel = new TextView(this);
+        customLabel.setText(I18n.t("Couleur personnalisée…"));
+        customLabel.setTextColor(COLOR_TEXT);
+        customLabel.setTextSize(18);
+        customRow.addView(customLabel, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        customRow.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dialog.dismiss();
+                chooseCustomColor(head, action, material,
+                        brand, subtype, grams);
+            }
+        });
+        list.addView(customRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        dialog.show();
     }
 
     private void chooseCustomColor(final int head, final int action,
@@ -3503,7 +3581,7 @@ public class MainActivity extends Activity {
                         + I18n.t("biseau (45°) et pousse-le dans l'entrée du ")
                         + "chargeur n°" + (head + 1) + I18n.t(" jusqu'à sentir ")
                         + I18n.t("l'entraînement.\n\nL'imprimante va chauffer la ")
-                        + "buse (~" + ToolheadFilamentLogic.materialTemp(material)
+                        + "buse (~" + ToolheadFilamentLogic.filamentTemp(material, brand)
                         + I18n.t(" °C), alimenter puis purger un peu de filament. ")
                         + I18n.t("La première fois, surveille la tête."))
                 .setNegativeButton(I18n.t("Annuler"), null)

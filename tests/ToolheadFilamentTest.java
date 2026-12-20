@@ -105,6 +105,24 @@ public final class ToolheadFilamentTest {
         check("matériau variante", "PLA".equals(
                 ToolheadFilamentLogic.normalizeMaterial("PLA Basic")));
         check("temp PETG", ToolheadFilamentLogic.materialTemp("PETG") == 240);
+        check("marque Cailab proposée", java.util.Arrays.asList(
+                ToolheadFilamentLogic.BRANDS).contains("Cailab"));
+        check("temp Cailab PLA 220", ToolheadFilamentLogic.filamentTemp(
+                "PLA", "Cailab") == 220);
+        check("temp Cailab PLA+ 220", ToolheadFilamentLogic.filamentTemp(
+                "PLA+", "Cailab") == 220);
+        check("temp Cailab PETG inchangée",
+                ToolheadFilamentLogic.filamentTemp("PETG", "Cailab") == 240);
+        String[] cailab = ToolheadFilamentLogic.filamentConfigCommands(
+                0, "PLA", "#E53935", "Cailab", "Basic");
+        check("config Cailab", cailab != null
+                && cailab[0].contains("VENDOR='Cailab'"));
+        check("marque Anycubic proposée", java.util.Arrays.asList(
+                ToolheadFilamentLogic.BRANDS).contains("Anycubic"));
+        String[] anycubic = ToolheadFilamentLogic.filamentConfigCommands(
+                0, "PLA", "#E53935", "Anycubic", "Basic");
+        check("config Anycubic", anycubic != null
+                && anycubic[0].contains("VENDOR='Anycubic'"));
         check("palette cohérente", ToolheadFilamentLogic.COLOR_NAMES.length
                 == ToolheadFilamentLogic.COLOR_HEX.length);
     }

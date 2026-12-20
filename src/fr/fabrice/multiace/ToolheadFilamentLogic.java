@@ -52,7 +52,7 @@ final class ToolheadFilamentLogic {
             "Violet", "Rose", "Marron", "Beige", "Transparent"};
     /** Marques proposées (liste fermée, aucun texte libre en G-code). */
     static final String[] BRANDS = {
-            "Generic", "Snapmaker", "eSUN", "Polymaker", "Bambu Lab",
+            "Generic", "Cailab", "Anycubic", "Snapmaker", "eSUN", "Polymaker", "Bambu Lab",
             "Sunlu", "Elegoo", "Creality", "Prusament", "Overture"};
     /** Sous-types proposés (liste fermée). */
     static final String[] SUBTYPES = {
@@ -285,6 +285,20 @@ final class ToolheadFilamentLogic {
         }
         String value = material.trim();
         return value.isEmpty() || "NONE".equalsIgnoreCase(value) ? "" : value;
+    }
+
+    /**
+     * Température indicative selon matière et marque. Demande Fabrice
+     * du 2026-12-20 : Cailab à 220 °C pour tout PLA (PLA et PLA+,
+     * quel que soit le sous-type) ; autres matières inchangées.
+     */
+    static int filamentTemp(String material, String brand) {
+        String type = normalizeMaterial(material);
+        if ("Cailab".equalsIgnoreCase(brand == null ? "" : brand.trim())
+                && ("PLA".equals(type) || "PLA+".equals(type))) {
+            return 220;
+        }
+        return materialTemp(material);
     }
 
     static int materialTemp(String material) {

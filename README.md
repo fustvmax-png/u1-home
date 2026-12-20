@@ -23,12 +23,12 @@ Application Android **non officielle**, non affiliée à Snapmaker, pour piloter
 
 **Slicer expérimental.**
 
-### Télécharger — v12.1
+### Télécharger — v12.2
 
-https://github.com/fustvmax-png/u1-home/releases/tag/v12.1
+https://github.com/fustvmax-png/u1-home/releases/tag/v12.2
 
-- **Français** : https://github.com/fustvmax-png/u1-home/releases/download/v12.1/U1Home121FR.apk
-- **English** : https://github.com/fustvmax-png/u1-home/releases/download/v12.1/U1Home121EN.apk
+- **Français** : https://github.com/fustvmax-png/u1-home/releases/download/v12.2/U1Home122FR.apk
+- **English** : https://github.com/fustvmax-png/u1-home/releases/download/v12.2/U1Home122EN.apk
 
 Chacun configure sa propre imprimante au premier lancement.
 
@@ -57,12 +57,12 @@ Licence du slicer intégré : GNU AGPL-3.0, voir `LICENSE` et `SOURCES-AGPL.txt`
 
 **Experimental slicer.**
 
-### Download — v12.1
+### Download — v12.2
 
-https://github.com/fustvmax-png/u1-home/releases/tag/v12.1
+https://github.com/fustvmax-png/u1-home/releases/tag/v12.2
 
-- **English**: https://github.com/fustvmax-png/u1-home/releases/download/v12.1/U1Home121EN.apk
-- **Français**: https://github.com/fustvmax-png/u1-home/releases/download/v12.1/U1Home121FR.apk
+- **English**: https://github.com/fustvmax-png/u1-home/releases/download/v12.2/U1Home122EN.apk
+- **Français**: https://github.com/fustvmax-png/u1-home/releases/download/v12.2/U1Home122FR.apk
 
 Everyone configures their own printer on first launch.
 

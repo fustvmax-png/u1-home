@@ -122,6 +122,7 @@ final class FilesView extends LinearLayout {
     private final List<Button> sortButtons = new ArrayList<>();
     private FilesParser.SortMode sortMode = FilesParser.SortMode.RECENT;
     private final TextView bannerText;
+    private final PrintOptions.Holder printOptionsHolder;
     private final EditText searchInput;
     private final ScrollView scrollView;
     private final LinearLayout listContainer;
@@ -216,6 +217,14 @@ final class FilesView extends LinearLayout {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         bannerParams.bottomMargin = dp(10);
         addView(bannerText, bannerParams);
+
+        // Options avant impression visibles dans Fichiers (v11.8),
+        // avant tout lancement, choix mémorisés au toucher.
+        LayoutParams optionsParams = new LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        optionsParams.bottomMargin = dp(10);
+        printOptionsHolder = PrintOptions.inlineView(context);
+        addView(printOptionsHolder.view, optionsParams);
 
         searchInput = new EditText(context);
         searchInput.setHint(I18n.t("Rechercher un fichier…"));
@@ -404,6 +413,7 @@ final class FilesView extends LinearLayout {
             return;
         }
         running = true;
+        PrintOptions.refresh(getContext(), printOptionsHolder);
         load();
     }
 
@@ -1294,19 +1304,22 @@ final class FilesView extends LinearLayout {
         message.append(I18n.t("\n\nPlateau libre et propre ? ")
                 + I18n.t("L’imprimante démarrera après les ")
                 + I18n.t("chargements. Surveille la première couche."));
+        final PrintOptions.Holder options = PrintOptions.dialogView(
+                getContext(), message.toString());
         new AlertDialog.Builder(getContext())
                 .setTitle(I18n.t("Lancer l’impression ?"))
-                .setMessage(message.toString())
+                .setView(options.view)
                 .setNegativeButton(I18n.t("Annuler"), null)
                 .setPositiveButton(I18n.t("Imprimer"), new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
-                        startPrint(file);
+                        startPrint(file, PrintOptions.fromHolder(getContext(), options));
                     }
                 })
                 .show();
     }
 
-    private void startPrint(final FilesParser.GcodeFile file) {
+    private void startPrint(final FilesParser.GcodeFile file,
+            final PrintOptionsLogic.Options printOptions) {
         final String origin = serverUrl == null
                 ? "" : ServerConfig.originOf(serverUrl);
         if (origin.isEmpty() || startingPrint) {
@@ -1366,6 +1379,9 @@ final class FilesView extends LinearLayout {
                             });
                     if (!loadResult.ok) {
                         failure = loadResult.error;
+                    } else if ((failure = PrintOptions.applyBeforePrint(
+                            origin, printOptions)) != null) {
+                        // Option demandee refusee : pas de lancement.
                     } else try {
                         // Lumière de chambre (v9.7, réglage activé
                         // par défaut) : découverte + allumage juste

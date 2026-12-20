@@ -163,6 +163,7 @@ final class MakerWorldView extends ScrollView {
             new HashMap<>();
     private String lastUploadDiagnostic = "";
     private ProgressBar uploadProgressBar;
+    private PrintOptions.Holder printOptionsHolder;
     private TextView uploadProgressText;
     private boolean previewPlaying;
     private final Runnable previewPlayStep = new Runnable() {
@@ -324,6 +325,7 @@ final class MakerWorldView extends ScrollView {
     }
 
     void start() {
+        PrintOptions.refresh(getContext(), printOptionsHolder);
         refreshLibrary(null);
         refreshSpoolSourcesAsync(false);
     }
@@ -845,6 +847,11 @@ final class MakerWorldView extends ScrollView {
                     selectedSummary);
         }
         step3.addView(sliceSettingsRow());
+        // Options visibles dès l'étape Trancher (v11.8), pas
+        // seulement dans la confirmation : choix mémorisés.
+        printOptionsHolder = PrintOptions.inlineView(getContext());
+        step3.addView(printOptionsHolder.view,
+                topMargin(matchWrap(), 12));
         sliceHereButton = primaryButton(I18n.t("Trancher ici"));
         sliceHereButton.setEnabled((alreadyConverted || isStl)
                 && !SlicerEngine.isSlicing());
@@ -3772,6 +3779,11 @@ final class MakerWorldView extends ScrollView {
         step3.addView(uploadProgressBar, topMargin(matchWrap(), 10));
         uploadProgressText = muted("");
         step3.addView(uploadProgressText);
+        // Interrupteurs juste au-dessus d'Envoyer (capture v11.7 :
+        // invisibles dans la seule confirmation).
+        printOptionsHolder = PrintOptions.inlineView(getContext());
+        step3.addView(printOptionsHolder.view,
+                topMargin(matchWrap(), 12));
         Button print = primaryButton(gcodeAssignmentChanged()
                 ? I18n.t("Re-trancher pour appliquer les têtes")
                 : I18n.t("Envoyer à l’imprimante et imprimer"));
@@ -3903,21 +3915,29 @@ final class MakerWorldView extends ScrollView {
         message.append(I18n.t("\n\nPlateau libre et propre ? L’imprimante ")
                 + I18n.t("démarrera après les chargements. ")
                 + I18n.t("Surveille la première couche."));
+        final PrintOptions.Holder options = PrintOptions.dialogView(
+                getContext(), message.toString());
         new AlertDialog.Builder(getContext())
                 .setTitle(I18n.t("Lancer l’impression ?"))
-                .setMessage(message.toString())
+                .setView(options.view)
                 .setNegativeButton(I18n.t("Annuler"), null)
                 .setPositiveButton(I18n.t("Plateau libre, imprimer"),
                         new DialogInterface.OnClickListener() {
                             @Override public void onClick(
                                     DialogInterface dialog, int which) {
-                                uploadGcode(true);
+                                uploadGcode(true, PrintOptions.fromHolder(
+                                        getContext(), options));
                             }
                         })
                 .show();
     }
 
     private void uploadGcode(final boolean startAfter) {
+        uploadGcode(startAfter, null);
+    }
+
+    private void uploadGcode(final boolean startAfter,
+            final PrintOptionsLogic.Options printOptions) {
         if (busy || selected == null) {
             return;
         }
@@ -4012,6 +4032,9 @@ final class MakerWorldView extends ScrollView {
                                 wantedSnapshot)) {
                             error = I18n.t("Fichier envoyé, mais ")
                                     + plannedLoadError;
+                        } else if ((error = PrintOptions.applyBeforePrint(
+                                origin, printOptions)) != null) {
+                            error = I18n.t("Fichier envoyé, mais ") + error;
                         } else {
                             // Lumière de chambre (v9.7, réglage activé
                             // par défaut) : découverte + allumage juste

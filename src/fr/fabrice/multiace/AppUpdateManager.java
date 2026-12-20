@@ -73,7 +73,7 @@ final class AppUpdateManager {
             }
         } catch (Exception ignored) {
         }
-        return "11.6";
+        return "11.8";
     }
 
     /**

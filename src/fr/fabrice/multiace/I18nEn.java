@@ -1183,6 +1183,14 @@ final class I18nEn {
         m.put("Timelapse activé : capture pendant ", "Timelapse enabled: capture during ");
         m.put("Timelapse assemblé et copié ", "Timelapse assembled and copied ");
         m.put("Timelapse automatique", "Automatic timelapse");
+        m.put("Options avant impression", "Options before printing");
+        m.put("Dynamic flow (calibration du débit)", "Dynamic flow calibration");
+        m.put("Nivellement du plateau", "Bed leveling");
+        m.put("Timelapse de l’imprimante", "Printer timelapse");
+        m.put("Le dynamic flow et le nivellement ajoutent du temps avant l’impression. Si l’imprimante refuse une option activée, l’impression ne partira pas.", "Dynamic flow and leveling add time before printing. If the printer rejects an enabled option, the print will not start.");
+        m.put("Option avant impression refusée par l’imprimante (HTTP ", "Pre-print option rejected by the printer (HTTP ");
+        m.put(") : impression non lancée. Vérifie le firmware ou désactive l’option.", "): print not started. Check the firmware or turn the option off.");
+        m.put("Impossible d’activer les options avant impression : impression non lancée.", "Could not enable the pre-print options: print not started.");
         m.put("Timelapse désactivé.", "Timelapse disabled.");
         m.put("Timelapse prêt", "Timelapse ready");
         m.put("touche pour changer.", "tap to change.");

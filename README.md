@@ -13,28 +13,26 @@
 
 ## Français
 
-Application Android **non officielle**, non affiliée à Snapmaker, pour piloter une **Snapmaker U1**. Slicer **expérimental**.
+Application Android **non officielle**, non affiliée à Snapmaker, pour piloter une **Snapmaker U1**. Le slicer intégré est **expérimental**.
 
-**Version actuelle : v12.9** — testée par Fabrice : OK ✅
+**Version actuelle : v12.10**
 
-- Coût d'impression
-- Réglages avant impression
-- La touche Impression fonctionne, l'écran aussi
+- Correction : après l'annulation d'une impression, la carte disparaissait ; elle réapparaît désormais lors d'une nouvelle impression.
+- [Télécharger l'APK Français (FR)](https://github.com/fustvmax-png/u1-home/releases/download/v12.10/U1Home1210FR.apk)
+- [Télécharger l'APK English (EN)](https://github.com/fustvmax-png/u1-home/releases/download/v12.10/U1Home1210EN.apk)
+- [Release v12.10](https://github.com/fustvmax-png/u1-home/releases/tag/v12.10)
 
-📥 **[Télécharger U1Home129FR.apk (v12.9)](https://github.com/fustvmax-png/u1-home/releases/download/v12.9/U1Home129FR.apk)**
-
-Merci à **Brunofly51** (pick-fly).
+Merci aux testeurs pour leurs retours !
 
 ## English
 
-**Unofficial** Android application, not affiliated with Snapmaker, to control a **Snapmaker U1**. **Experimental** slicer.
+**Unofficial** Android app, not affiliated with Snapmaker, to control a **Snapmaker U1**. The built-in slicer is **experimental**.
 
-**Current version: v12.9** — tested by Fabrice: OK ✅
+**Current version: v12.10**
 
-- Print cost
-- Settings before printing
-- The Print button works, and the screen too
+- Fix: after a print was cancelled, the card disappeared; it now reappears when a new print starts.
+- [Download the French APK (FR)](https://github.com/fustvmax-png/u1-home/releases/download/v12.10/U1Home1210FR.apk)
+- [Download the English APK (EN)](https://github.com/fustvmax-png/u1-home/releases/download/v12.10/U1Home1210EN.apk)
+- [Release v12.10](https://github.com/fustvmax-png/u1-home/releases/tag/v12.10)
 
-📥 **[Download U1Home129EN.apk (v12.9)](https://github.com/fustvmax-png/u1-home/releases/download/v12.9/U1Home129EN.apk)**
-
-Thanks to **Brunofly51** (pick-fly).
+Thank you to the testers for their feedback!

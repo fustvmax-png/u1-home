@@ -15,11 +15,11 @@
 
 Application Android **non officielle**, non affiliée à Snapmaker, pour piloter une **Snapmaker U1**. Le slicer intégré est **expérimental** : vérifiez toujours le résultat avant impression.
 
-**Version actuelle : v12.15** — nouveauté : import et conversion de gros fichiers 3MF.
+**Version actuelle : v12.16** — nouveauté : notification de fin d’impression en arrière-plan.
 
-- [⬇ Télécharger U1Home1215FR.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.15/U1Home1215FR.apk)
-- [⬇ Télécharger U1Home1215EN.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.15/U1Home1215EN.apk)
-- [Notes de version v12.15](https://github.com/fustvmax-png/u1-home/releases/tag/v12.15)
+- [⬇ Télécharger U1Home1216FR.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.16/U1Home1216FR.apk)
+- [⬇ Télécharger U1Home1216EN.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.16/U1Home1216EN.apk)
+- [Notes de version v12.16](https://github.com/fustvmax-png/u1-home/releases/tag/v12.16)
 
 Merci aux testeurs pour leurs retours !
 
@@ -29,12 +29,12 @@ Présentation et retours : [forum Snapmaker](https://forum.snapmaker.com/t/u1-ho
 
 **Unofficial** Android app, not affiliated with Snapmaker, to control a **Snapmaker U1**. The built-in slicer is **experimental**: always check the result before printing.
 
-**Current version: v12.15** — new: import and conversion of large 3MF files.
+**Current version: v12.16** — new: background print-completion notification.
 
-- [⬇ Download U1Home1215FR.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.15/U1Home1215FR.apk)
-- [⬇ Download U1Home1215EN.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.15/U1Home1215EN.apk)
-- [v12.15 release notes](https://github.com/fustvmax-png/u1-home/releases/tag/v12.15)
+- [⬇ Download U1Home1216FR.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.16/U1Home1216FR.apk)
+- [⬇ Download U1Home1216EN.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.16/U1Home1216EN.apk)
+- [v12.16 release notes](https://github.com/fustvmax-png/u1-home/releases/tag/v12.16)
 
-Thanks to the testers for their feedback!
+Thank you to all testers for your feedback!
 
 Presentation and feedback: [Snapmaker forum](https://forum.snapmaker.com/t/u1-home-une-application-android-pour-piloter-la-u1-depuis-le-telephone/43887)

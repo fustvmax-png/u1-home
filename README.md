@@ -13,26 +13,36 @@
 
 ## Français
 
-Application Android **non officielle**, non affiliée à Snapmaker, pour piloter une **Snapmaker U1**. Le slicer intégré est **expérimental**.
+Application Android **non officielle**, non affiliée à Snapmaker, pour piloter une **Snapmaker U1**. Le slicer intégré est **expérimental** : vérifiez toujours le résultat avant d'imprimer.
 
-**Version actuelle : v12.10**
+**Version actuelle : v12.11**
 
-- Correction : après l'annulation d'une impression, la carte disparaissait ; elle réapparaît désormais lors d'une nouvelle impression.
-- [Télécharger l'APK Français (FR)](https://github.com/fustvmax-png/u1-home/releases/download/v12.10/U1Home1210FR.apk)
-- [Télécharger l'APK English (EN)](https://github.com/fustvmax-png/u1-home/releases/download/v12.10/U1Home1210EN.apk)
-- [Release v12.10](https://github.com/fustvmax-png/u1-home/releases/tag/v12.10)
+- Nouveauté : miniature d'impression.
+
+### Télécharger
+
+- 🇫🇷 [U1 Home v12.11 — Français (APK)](https://github.com/fustvmax-png/u1-home/releases/download/v12.11/U1Home1211FR.apk)
+- 🇬🇧 [U1 Home v12.11 — English (APK)](https://github.com/fustvmax-png/u1-home/releases/download/v12.11/U1Home1211EN.apk)
+- [Toutes les versions](https://github.com/fustvmax-png/u1-home/releases)
 
 Merci aux testeurs pour leurs retours !
 
 ## English
 
-**Unofficial** Android app, not affiliated with Snapmaker, to control a **Snapmaker U1**. The built-in slicer is **experimental**.
+**Unofficial** Android app, not affiliated with Snapmaker, to control a **Snapmaker U1**. The built-in slicer is **experimental**: always check the result before printing.
 
-**Current version: v12.10**
+**Current version: v12.11**
 
-- Fix: after a print was cancelled, the card disappeared; it now reappears when a new print starts.
-- [Download the French APK (FR)](https://github.com/fustvmax-png/u1-home/releases/download/v12.10/U1Home1210FR.apk)
-- [Download the English APK (EN)](https://github.com/fustvmax-png/u1-home/releases/download/v12.10/U1Home1210EN.apk)
-- [Release v12.10](https://github.com/fustvmax-png/u1-home/releases/tag/v12.10)
+- New: print thumbnail.
+
+### Download
+
+- 🇫🇷 [U1 Home v12.11 — Français (APK)](https://github.com/fustvmax-png/u1-home/releases/download/v12.11/U1Home1211FR.apk)
+- 🇬🇧 [U1 Home v12.11 — English (APK)](https://github.com/fustvmax-png/u1-home/releases/download/v12.11/U1Home1211EN.apk)
+- [All releases](https://github.com/fustvmax-png/u1-home/releases)
 
 Thank you to the testers for their feedback!
+
+## Forum
+
+- [Snapmaker forum](https://forum.snapmaker.com/t/u1-home-android-app-to-control-the-u1-and-slice-from-your-phone/45888/37)

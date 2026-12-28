@@ -15,11 +15,11 @@
 
 Application Android **non officielle**, non affiliée à Snapmaker, pour piloter une **Snapmaker U1**. Le slicer intégré est **expérimental** : vérifiez toujours le résultat avant impression.
 
-**Version actuelle : v12.30**.
+**Version actuelle : v12.31**.
 
-- [⬇ Télécharger U1Home1230FR.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.30/U1Home1230FR.apk)
-- [⬇ Télécharger U1Home1230EN.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.30/U1Home1230EN.apk)
-- [Notes de version v12.30](https://github.com/fustvmax-png/u1-home/releases/tag/v12.30)
+- [⬇ Télécharger U1Home1231FR.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.31/U1Home1231FR.apk)
+- [⬇ Télécharger U1Home1231EN.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.31/U1Home1231EN.apk)
+- [Notes de version v12.31](https://github.com/fustvmax-png/u1-home/releases/tag/v12.31)
 
 Merci aux testeurs pour leurs retours !
 
@@ -29,11 +29,11 @@ Présentation et discussion : [forum LesImprimantes3D](https://www.lesimprimante
 
 Unofficial Android app, not affiliated with Snapmaker, to control a **Snapmaker U1**. The built-in slicer is **experimental**: always check the result before printing.
 
-**Current version: v12.30**.
+**Current version: v12.31**.
 
-- [⬇ Download U1Home1230EN.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.30/U1Home1230EN.apk)
-- [⬇ Download U1Home1230FR.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.30/U1Home1230FR.apk)
-- [v12.30 release notes](https://github.com/fustvmax-png/u1-home/releases/tag/v12.30)
+- [⬇ Download U1Home1231EN.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.31/U1Home1231EN.apk)
+- [⬇ Download U1Home1231FR.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.31/U1Home1231FR.apk)
+- [v12.31 release notes](https://github.com/fustvmax-png/u1-home/releases/tag/v12.31)
 
 Thanks to the testers for their feedback!
 

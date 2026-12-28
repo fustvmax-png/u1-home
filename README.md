@@ -15,11 +15,11 @@
 
 Application Android **non officielle**, non affiliée à Snapmaker, pour piloter une **Snapmaker U1**. Le slicer intégré est **expérimental** : vérifiez toujours le résultat avant impression.
 
-**Version actuelle : v12.28** — nouveauté : imprimante U1 cartoon blanche dans l'animation MultiACE, écran noir d'origine, ACE selon votre installation, tubes, têtes T1-T4, seule la bobine utilisée tourne aux vraies couleurs, toutes options MultiACE gardées, slicer expérimental.
+**Version actuelle : v12.29**.
 
-- [⬇ Télécharger U1Home1228FR.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.28/U1Home1228FR.apk)
-- [⬇ Télécharger U1Home1228EN.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.28/U1Home1228EN.apk)
-- [Notes de version v12.28](https://github.com/fustvmax-png/u1-home/releases/tag/v12.28)
+- [⬇ Télécharger U1Home1229FR.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.29/U1Home1229FR.apk)
+- [⬇ Télécharger U1Home1229EN.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.29/U1Home1229EN.apk)
+- [Notes de version v12.29](https://github.com/fustvmax-png/u1-home/releases/tag/v12.29)
 
 Merci aux testeurs pour leurs retours !
 
@@ -29,11 +29,11 @@ Présentation et discussion : [forum LesImprimantes3D](https://www.lesimprimante
 
 Unofficial Android app, not affiliated with Snapmaker, to control a **Snapmaker U1**. The built-in slicer is **experimental**: always check the result before printing.
 
-**Current version: v12.28** — what's new: white cartoon U1 printer in the MultiACE animation, original black screen, ACE count follows your setup, tubes, T1-T4 toolheads, only the active spool turns in its true color, all MultiACE options kept, experimental slicer.
+**Current version: v12.29**.
 
-- [⬇ Download U1Home1228EN.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.28/U1Home1228EN.apk)
-- [⬇ Download U1Home1228FR.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.28/U1Home1228FR.apk)
-- [v12.28 release notes](https://github.com/fustvmax-png/u1-home/releases/tag/v12.28)
+- [⬇ Download U1Home1229EN.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.29/U1Home1229EN.apk)
+- [⬇ Download U1Home1229FR.apk](https://github.com/fustvmax-png/u1-home/releases/download/v12.29/U1Home1229FR.apk)
+- [v12.29 release notes](https://github.com/fustvmax-png/u1-home/releases/tag/v12.29)
 
 Thanks to the testers for their feedback!
 
